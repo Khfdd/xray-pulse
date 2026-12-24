@@ -1,6 +1,6 @@
 import json
-import time
 
+import pycurl
 import requests
 
 
@@ -13,18 +13,38 @@ def session(proxy=None):
     return client
 
 
-def load(url, headers=None, proxy=None):
-    deadline = time.monotonic() + 30
+def load(url, headers=None, proxy=None, timeout=30):
     data = bytearray()
-    with (
-        session(proxy) as client,
-        client.get(url, headers=headers, timeout=30, stream=True) as response,
-    ):
-        response.raise_for_status()
-        for chunk in response.iter_content(16384):
-            data.extend(chunk)
-            if len(data) > 10 * 1024**2 or time.monotonic() > deadline:
-                raise ValueError("Превышен лимит загрузки")
+
+    def receive(chunk):
+        if len(data) + len(chunk) > 10 * 1024**2:
+            return 0
+        data.extend(chunk)
+        return len(chunk)
+
+    with pycurl.Curl() as curl:
+        curl.setopt(pycurl.URL, requests.utils.requote_uri(url))
+        curl.setopt(pycurl.PROTOCOLS, pycurl.PROTO_HTTP | pycurl.PROTO_HTTPS)
+        curl.setopt(pycurl.CAINFO, requests.certs.where())
+        curl.setopt(pycurl.TIMEOUT_MS, max(1, int(timeout * 1000)))
+        curl.setopt(pycurl.PROXY, (proxy or "").replace("socks5://", "socks5h://", 1))
+        curl.setopt(pycurl.NOPROXY, "")
+        curl.setopt(
+            pycurl.HTTPHEADER,
+            [f"{k}: {v}".encode() for k, v in (headers or {}).items()],
+        )
+        curl.setopt(pycurl.ACCEPT_ENCODING, "")
+        curl.setopt(pycurl.FOLLOWLOCATION, True)
+        curl.setopt(pycurl.MAXREDIRS, 5)
+        curl.setopt(pycurl.WRITEFUNCTION, receive)
+        try:
+            curl.perform()
+        except pycurl.error as exc:
+            if exc.args[0] == pycurl.E_OPERATION_TIMEDOUT:
+                raise TimeoutError("Таймаут загрузки") from None
+            raise
+        if not 200 <= curl.getinfo(pycurl.RESPONSE_CODE) < 300:
+            raise ValueError("Ошибка HTTP")
     configs = json.loads(data)
     if not isinstance(configs, list) or not all(isinstance(c, dict) for c in configs):
         raise ValueError("Ожидается массив конфигураций")

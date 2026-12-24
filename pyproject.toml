@@ -7,6 +7,7 @@ dependencies = [
     "django>=5.2,<5.3",
     "gunicorn>=27.0.1",
     "psycopg[binary]>=3.3.11",
+    "pycurl>=7.49.1",
     "requests[socks]>=2.34.2",
     "whitenoise>=6.12.0",
 ]

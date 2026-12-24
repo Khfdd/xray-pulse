@@ -19,6 +19,7 @@ with zipfile.ZipFile(io.BytesIO(data)) as archive:
         archive.extract(name,'/usr/local/bin')
 pathlib.Path('/usr/local/bin/xray').chmod(0o755)
 PY
-COPY . .
-USER 10001
+RUN useradd --create-home --uid 10001 pulse
+COPY --chown=pulse:pulse . .
+USER pulse
 CMD ["gunicorn","config.wsgi","-b","0.0.0.0:8000","-w","2","--threads","4"]

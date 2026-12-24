@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.utils.timezone import now
 
-from monitor.events import deliver_pending
+from monitor.events import deliver_pending, event
 from monitor.models import Channel, Delivery, Subscription
 from monitor.worker import claim, classify, enqueue, run_cycle
 from services.notifications import TemporaryFailure
@@ -34,6 +34,14 @@ class WorkerTests(TestCase):
         self.assertFalse(enqueue(self.s))
         Subscription.objects.update(lease=now() - timedelta(seconds=1))
         self.assertNotEqual(first.pk, claim().pk)
+
+    def test_superseded_retry(self):
+        event(self.s, "ERROR", "failed")
+        Delivery.objects.update(tries=1, due=now() + timedelta(minutes=1))
+        event(self.s, "UP", "back")
+        self.assertFalse(
+            Delivery.objects.filter(context__status="ERROR", due__isnull=False).exists()
+        )
 
     @patch(
         "monitor.worker.load",

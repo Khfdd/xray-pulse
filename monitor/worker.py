@@ -57,7 +57,7 @@ def claim():
 
 
 def _owned(s):
-    return Subscription.objects.filter(pk=s.pk, owner=s.owner, enabled=True)
+    return Subscription.objects.filter(pk=s.pk, owner=s.owner, enabled=True, due=s.due)
 
 
 def _refresh(s):
@@ -142,12 +142,19 @@ def run_cycle(cycle):
     finally:
         for future in running:
             future.cancel()
+        while running:
+            done, _ = wait(running, timeout=20)
+            for future in done:
+                running.pop(future)
+            if running:
+                Subscription.objects.filter(pk=s.pk, owner=s.owner).update(
+                    lease=now() + LEASE
+                )
     with transaction.atomic():
         finished = now()
         Cycle.objects.filter(pk=cycle.pk).update(finished=finished)
-        Subscription.objects.filter(pk=s.pk, owner=s.owner).update(
-            due=finished + timedelta(minutes=s.interval),
-            updated=finished,
-            owner=None,
-            lease=None,
+        current = Subscription.objects.filter(pk=s.pk, owner=s.owner)
+        current.filter(due=s.due).update(
+            due=finished + timedelta(minutes=s.interval), updated=finished
         )
+        current.update(owner=None, lease=None)

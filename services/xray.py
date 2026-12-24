@@ -62,8 +62,8 @@ def _running(version, config):
         "settings": {"auth": "noauth"},
     }
     for old in config.get("inbounds") or []:
-        if old.get("protocol") == "socks" and old.get("tag"):
-            inbound["tag"] = old["tag"]
+        if old.get("protocol") == "socks":
+            inbound.update({key: old[key] for key in ("tag", "sniffing") if key in old})
             break
     with _command(version, {**config, "inbounds": [inbound]}) as command:
         proc = subprocess.Popen(

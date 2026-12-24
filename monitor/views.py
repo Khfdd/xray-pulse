@@ -92,7 +92,6 @@ def edit(request, section, pk=None):
     if form.is_valid():
         if section == "subscriptions":
             form.instance.due = now()
-            form.instance.owner = form.instance.lease = None
         saved = form.save()
         messages.success(request, "Изменения сохранены")
         if section == "subscriptions":

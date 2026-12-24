@@ -10,6 +10,7 @@ from .models import Delivery
 
 def event(subscription, status, message, node=None, measurement=None):
     context = {
+        "node_id": node.pk if node else 0,
         "status": status,
         "message": message,
         "subscription": subscription.name,
@@ -21,6 +22,11 @@ def event(subscription, status, message, node=None, measurement=None):
         "success": measurement.success if measurement else 0,
         "total": len(measurement.attempts) if measurement else 0,
     }
+    Delivery.objects.filter(
+        subscription=subscription,
+        context__node_id=context["node_id"],
+        due__isnull=False,
+    ).update(due=None, result="Заменено новым статусом")
     Delivery.objects.bulk_create(
         [
             Delivery(subscription=subscription, channel=channel, context=context)
@@ -71,6 +77,6 @@ def deliver_pending():
             item.result = (
                 str(exc) if str(exc).startswith("HTTP ") else type(exc).__name__
             )
-        Delivery.objects.filter(pk=item.pk).update(
+        Delivery.objects.filter(pk=item.pk, due__isnull=False).update(
             tries=item.tries, due=item.due, result=item.result[:128]
         )

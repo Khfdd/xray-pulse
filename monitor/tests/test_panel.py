@@ -6,6 +6,37 @@ from monitor.sync import sync_nodes
 
 
 class PanelTests(TestCase):
+    def test_edit_while_running(self):
+        from unittest.mock import patch
+
+        from monitor.worker import claim, run_cycle
+        from services.xray import XrayValidator
+
+        self.client.force_login(self.admin)
+        s = Subscription.objects.create(
+            name="demo",
+            url="https://example.org",
+            version=XrayValidator().get_versions()[0],
+        )
+        first = claim()
+        data = dict(
+            name="edited",
+            version=s.version,
+            interval=2,
+            count=2,
+            timeout=2,
+            threshold=500,
+            test_url=s.test_url,
+            enabled="on",
+        )
+        self.assertEqual(
+            self.client.post(f"/subscriptions/{s.pk}/edit/", data).status_code, 302
+        )
+        self.assertIsNone(claim())
+        with patch("monitor.worker.load", return_value=[]):
+            run_cycle(first)
+        self.assertEqual(claim().subscription.name, "edited")
+
     def setUp(self):
         self.admin = User.objects.create_superuser("admin")
 
