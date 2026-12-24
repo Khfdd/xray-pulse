@@ -1,0 +1,7 @@
+.venv/
+.superpowers/
+__pycache__/
+.env
+*.sqlite3
+.ruff_cache/
+cores/
