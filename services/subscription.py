@@ -16,9 +16,10 @@ def session(proxy=None):
 def load(url, headers=None, proxy=None):
     deadline = time.monotonic() + 30
     data = bytearray()
-    with session(proxy) as client, client.get(
-        url, headers=headers, timeout=30, stream=True
-    ) as response:
+    with (
+        session(proxy) as client,
+        client.get(url, headers=headers, timeout=30, stream=True) as response,
+    ):
         response.raise_for_status()
         for chunk in response.iter_content(16384):
             data.extend(chunk)

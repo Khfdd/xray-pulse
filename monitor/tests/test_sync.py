@@ -1,0 +1,21 @@
+from django.db import connection
+from django.test import TestCase
+from monitor.models import Subscription
+from monitor.sync import sync_nodes
+
+
+class SyncTests(TestCase):
+    def test_duplicates_and_renames(self):
+        s = Subscription.objects.create(name="test", url="https://example.org/secret")
+        a = dict(remarks="🇩🇪", id=1)
+        b = dict(remarks="🇩🇪", id=2)
+        first, second, third = sync_nodes(s, [a, b, a])
+        self.assertNotEqual(first.pk, third.pk)
+        self.assertEqual(sync_nodes(s, [b, a, a]), [second, first, third])
+        self.assertEqual(sync_nodes(s, [dict(b, remarks="new")]), [second])
+        self.assertEqual(sync_nodes(s, [dict(remarks="new", id=3)]), [second])
+        with connection.cursor() as cur:
+            cur.execute("select url from monitor_subscription")
+            self.assertNotIn("secret", cur.fetchone()[0])
+        sync_nodes(s, [])
+        self.assertFalse(s.nodes.filter(active=True).exists())

@@ -33,13 +33,22 @@ class Services(unittest.TestCase):
     def test_real_routes(self):
         core = XrayValidator()
         version = core.get_versions()[0]
-        config = {"outbounds":[{"protocol":"freedom"},{"protocol":"blackhole","tag":"drop"}]}
+        config = {
+            "outbounds": [
+                {"protocol": "freedom"},
+                {"protocol": "blackhole", "tag": "drop"},
+            ]
+        }
         before = copy.deepcopy(config)
         results = core.check_connection(version, self.url, config)
-        self.assertEqual([r["status_code"] for r in results], [200]*5)
+        self.assertEqual([r["status_code"] for r in results], [200] * 5)
         self.assertEqual(config, before)
-        config["routing"] = {"rules":[{"type":"field","network":"tcp","outboundTag":"drop"}]}
-        self.assertTrue(core.check_connection(version,self.url,config,1,1)[0]["error"])
-        config["inbounds"] = [{"protocol":"invalid","port":1234}]
+        config["routing"] = {
+            "rules": [{"type": "field", "network": "tcp", "outboundTag": "drop"}]
+        }
+        self.assertTrue(
+            core.check_connection(version, self.url, config, 1, 1)[0]["error"]
+        )
+        config["inbounds"] = [{"protocol": "invalid", "port": 1234}]
         with self.assertRaises(ValidationError):
-            core.check_connection(version,self.url,config,1,1)
+            core.check_connection(version, self.url, config, 1, 1)

@@ -55,21 +55,28 @@ def _running(version, config):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    inbound = {"listen":"127.0.0.1", "port":port, "protocol":"socks","settings":{"auth":"noauth"}}
+    inbound = {
+        "listen": "127.0.0.1",
+        "port": port,
+        "protocol": "socks",
+        "settings": {"auth": "noauth"},
+    }
     for old in config.get("inbounds") or []:
         if old.get("protocol") == "socks" and old.get("tag"):
             inbound["tag"] = old["tag"]
             break
-    with _command(version, {**config, "inbounds":[inbound]}) as command:
-        proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with _command(version, {**config, "inbounds": [inbound]}) as command:
+        proc = subprocess.Popen(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
         try:
-            deadline = time.monotonic()+10
+            deadline = time.monotonic() + 10
             while time.monotonic() < deadline and proc.poll() is None:
                 try:
-                    with socket.create_connection(("127.0.0.1",port),timeout=.2):
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.2):
                         break
                 except OSError:
-                    time.sleep(.04)
+                    time.sleep(0.04)
             else:
                 raise RuntimeError("Xray не запустился")
             yield f"socks5h://127.0.0.1:{port}"
@@ -87,16 +94,24 @@ def _attempt(proxy, url, timeout, number):
     code = None
     error = ""
     try:
-        with session(proxy) as client, client.get(
-            url, timeout=timeout, allow_redirects=False, stream=True
-        ) as response:
+        with (
+            session(proxy) as client,
+            client.get(
+                url, timeout=timeout, allow_redirects=False, stream=True
+            ) as response,
+        ):
             code = response.status_code
             if not 200 <= code < 300:
                 error = f"HTTP {code}"
     except requests.RequestException as exc:
         error = type(exc).__name__
-    elapsed = round((time.monotonic()-start)*1000, 1)
-    return dict(number=number, elapsed_ms=None if error else elapsed, status_code=code, error=error)
+    elapsed = round((time.monotonic() - start) * 1000, 1)
+    return dict(
+        number=number,
+        elapsed_ms=None if error else elapsed,
+        status_code=code,
+        error=error,
+    )
 
 
 class XrayValidator:
@@ -105,10 +120,12 @@ class XrayValidator:
 
     def validate_config(self, version, config):
         with _command(version, config) as command:
-            if subprocess.run([*command,"-test"], timeout=15, capture_output=True).returncode:
+            if subprocess.run(
+                [*command, "-test"], timeout=15, capture_output=True
+            ).returncode:
                 raise ValidationError("Xray отклонил конфигурацию")
 
     def check_connection(self, version, url, config, count=5, timeout=10):
         self.validate_config(version, config)
         with _running(version, config) as proxy:
-            return [_attempt(proxy,url,timeout,n+1) for n in range(count)]
+            return [_attempt(proxy, url, timeout, n + 1) for n in range(count)]
