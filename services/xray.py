@@ -1,6 +1,4 @@
 import json
-import os
-import shutil
 import socket
 import subprocess
 import tempfile
@@ -23,11 +21,11 @@ def _version(path, modified):
     return subprocess.check_output([path, "version"], timeout=5, text=True).split()[1]
 
 
+BIN_DIR = Path(__file__).resolve().parents[1] / "xray-bins"
+
+
 def _cores():
-    root = Path(os.getenv("XRAY_DIR", "cores"))
-    candidates = sorted(root.glob("*/xray"))
-    if path := shutil.which("xray"):
-        candidates.insert(0, Path(path))
+    candidates = sorted(BIN_DIR.glob("*/xray"))
     result = {}
     for path in candidates:
         try:

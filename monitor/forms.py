@@ -1,4 +1,6 @@
 import json
+import re
+from itertools import zip_longest
 
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
@@ -54,14 +56,55 @@ class ProxyForm(SecretForm):
         return host
 
 
-class ChannelForm(SecretForm):
-    secrets = ("target",)
+class ChannelForm(forms.ModelForm):
+    bot_token = forms.CharField(
+        label="Токен бота",
+        required=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    webhook_url = forms.CharField(
+        label="URL webhook",
+        required=False,
+        widget=forms.URLInput(attrs={"placeholder": "https://example.com/events"}),
+        validators=[http_url],
+    )
 
     class Meta:
         model = Channel
-        fields = ["name", "kind", "target", "chat_id", "proxy", "template", "enabled"]
+        fields = [
+            "name",
+            "kind",
+            "bot_token",
+            "chat_id",
+            "webhook_url",
+            "proxy",
+            "template",
+            "enabled",
+        ]
         help_texts = {"template": " · ".join("{" + f + "}" for f in FIELDS)}
         widgets = {"template": forms.Textarea(attrs={"rows": 4})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["proxy"].empty_label = "Не использовать"
+        self.fields["kind"].empty_label = None
+        self.fields["kind"].initial = "telegram"
+        if self.instance.pk:
+            if self.instance.kind == "webhook":
+                self.initial["webhook_url"] = self.instance.target
+            else:
+                self.fields["bot_token"].widget.attrs["placeholder"] = (
+                    "Оставьте пустым, чтобы сохранить"
+                )
+        kind = (
+            self.data.get("kind")
+            if self.is_bound
+            else self.initial.get("kind", "telegram")
+        )
+        for field in ("bot_token", "chat_id", "webhook_url"):
+            self.fields[field].disabled = (field == "webhook_url") != (
+                kind == "webhook"
+            )
 
     def clean_template(self):
         template = self.cleaned_data["template"]
@@ -74,15 +117,30 @@ class ChannelForm(SecretForm):
     def clean(self):
         data = super().clean()
         if data.get("kind") == "telegram":
+            if token := data.get("bot_token"):
+                self.instance.target = token
+            elif not self.instance.pk or self.instance.kind != "telegram":
+                self.add_error("bot_token", "Укажите токен бота")
             if not data.get("chat_id"):
                 self.add_error("chat_id", "Укажите Chat ID")
-        elif data.get("target"):
-            http_url(data["target"])
+        elif data.get("kind") == "webhook":
+            data["chat_id"] = ""
+            if data.get("webhook_url"):
+                self.instance.target = data["webhook_url"]
+            elif "webhook_url" not in self.errors:
+                self.add_error("webhook_url", "Укажите URL webhook")
         return data
 
 
-class SubscriptionForm(SecretForm):
-    secrets = ("url", "headers")
+class SubscriptionForm(forms.ModelForm):
+    url = forms.CharField(
+        label="URL подписки",
+        widget=forms.URLInput(
+            attrs={"placeholder": "https://example.com/subscription"}
+        ),
+        validators=[http_url],
+    )
+    headers = forms.Field(label="HTTP-заголовки", required=False)
     version = forms.ChoiceField(label="Версия Xray")
 
     class Meta:
@@ -93,7 +151,6 @@ class SubscriptionForm(SecretForm):
             "url",
             "headers",
             "proxy",
-            "use_proxy",
             "test_url",
             "interval",
             "count",
@@ -103,36 +160,54 @@ class SubscriptionForm(SecretForm):
             "enabled",
         ]
         help_texts = {
-            "headers": 'Например: {"User-Agent":"Xray"}. Для сброса — {}.',
             "test_url": "Используются исходные правила routing, включая direct.",
         }
         widgets = {"channels": forms.CheckboxSelectMultiple}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["proxy"].empty_label = "Не использовать"
+        if self.is_bound:
+            self.header_rows = list(
+                zip_longest(
+                    self.data.getlist("header_name"),
+                    self.data.getlist("header_value"),
+                    fillvalue="",
+                )
+            )
+        else:
+            self.header_rows = list(json.loads(self.instance.headers or "{}").items())
+        if not self.header_rows:
+            self.header_rows = [("", "")]
         versions = XrayValidator().get_versions()
         self.fields["version"].choices = [(v, v) for v in versions]
         if not versions:
             self.fields[
                 "version"
-            ].help_text = (
-                "Ядро не найдено. Поместите исполняемый файл в cores/<версия>/xray."
-            )
+            ].help_text = "Ядро не найдено. Поместите файл в xray-bins/<версия>/xray и пересоберите образ."
 
-    def clean(self):
-        data = super().clean()
-        if data.get("use_proxy") and not data.get("proxy"):
-            self.add_error("proxy", "Выберите прокси загрузки")
-        for key in ("url", "test_url"):
-            if data.get(key):
-                http_url(data[key])
-        try:
-            headers = json.loads(data.get("headers") or "{}")
-            if not isinstance(headers, dict) or not all(
-                isinstance(v, str) for v in headers.values()
+    def clean_test_url(self):
+        url = self.cleaned_data["test_url"]
+        http_url(url)
+        return url
+
+    def clean_headers(self):
+        headers = {}
+        seen = set()
+        for i, (raw_name, raw_value) in enumerate(self.header_rows, 1):
+            name, value = raw_name.strip(), raw_value.strip()
+            if not name and not value:
+                continue
+            if (
+                not re.fullmatch(r"[a-zA-Z0-9!#$%&'*+.^_`|~-]+", name)
+                or not value
+                or re.search(r"[\r\n\x00]", value)
             ):
-                raise ValueError
-            data["headers"] = json.dumps(headers)
-        except ValueError:
-            self.add_error("headers", "Укажите JSON-объект со строковыми значениями")
-        return data
+                raise forms.ValidationError(
+                    f"Строка {i}: проверьте имя и значение заголовка"
+                )
+            if name.lower() in seen:
+                raise forms.ValidationError(f"Строка {i}: заголовок {name} уже указан")
+            seen.add(name.lower())
+            headers[name] = value
+        return json.dumps(headers, ensure_ascii=False)

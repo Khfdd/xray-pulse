@@ -63,7 +63,7 @@ def _owned(s):
 def _refresh(s):
     try:
         configs = load(
-            s.url, json.loads(s.headers or "{}"), s.proxy.url if s.use_proxy else None
+            s.url, json.loads(s.headers or "{}"), s.proxy.url if s.proxy_id else None
         )
         error = ""
     except Exception as exc:

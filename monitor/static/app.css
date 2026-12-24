@@ -81,7 +81,19 @@ input:not([type=checkbox]),textarea,select{display:block;width:100%;padding:11px
 input:not([type=checkbox]):focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px #5ae5c012}
 input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);vertical-align:middle}
 .check{margin:0;min-height:46px;cursor:pointer}
-.enabled,.use_proxy{align-self:end}
+.enabled{align-self:end}
+fieldset{margin:0;padding:0;border:0;min-width:0}
+legend{font-size:14px;font-weight:550;color:#cad6e5;padding:0;margin-bottom:7px}
+.header-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;gap:10px;margin-bottom:10px}
+.webhook_url,.field.proxy{grid-column:1/-1}
+.webhook-guide{margin-top:22px;border-top:1px solid var(--line);padding-top:22px;font-size:14px}
+.webhook-guide select{width:auto;max-width:100%}
+.webhook-guide p,.webhook-guide dd{color:var(--muted);margin:10px 0 0}
+.webhook-guide dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px}
+.webhook-guide dd{margin:0}
+.webhook-guide dt{font:600 13px/1.6 monospace}
+.webhook-guide code{color:var(--ink)}
+.webhook-guide pre{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px;padding:16px;background:var(--bg);color:var(--accent)}
 .field.url,.headers,.test_url,.template,.channels{grid-column:1/-1}
 .hint{font-size:13px;margin-top:6px}
 .footer{margin-top:26px;padding-top:22px}

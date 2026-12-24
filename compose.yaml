@@ -10,8 +10,6 @@ x-app: &app
     HISTORY_DAYS: ${HISTORY_DAYS:-30}
     TZ: ${TZ:-UTC}
     ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
-  volumes:
-    - ./cores:/app/cores:ro
 services:
   db:
     image: postgres:17-alpine

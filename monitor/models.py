@@ -71,7 +71,6 @@ class Subscription(Named):
         blank=True,
         verbose_name="Прокси загрузки",
     )
-    use_proxy = models.BooleanField("Загружать через прокси", default=False)
     version = models.CharField("Версия Xray", max_length=64)
     test_url = models.URLField(
         "URL проверки", default="https://www.gstatic.com/generate_204", max_length=2048

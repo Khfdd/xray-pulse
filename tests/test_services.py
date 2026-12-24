@@ -22,6 +22,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Services(unittest.TestCase):
+    def test_no_system_core(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as empty, patch("services.xray.BIN_DIR", Path(empty)):
+            self.assertEqual(XrayValidator().get_versions(), [])
+
     def setUp(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()

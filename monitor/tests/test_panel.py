@@ -1,11 +1,74 @@
+import json
+
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 
-from monitor.models import Cycle, Measurement, Proxy, Subscription
+from monitor.models import Channel, Cycle, Measurement, Proxy, Subscription
 from monitor.sync import sync_nodes
+from services.xray import XrayValidator
 
 
 class PanelTests(TestCase):
+    def test_header_pairs_and_optional_proxy(self):
+        self.client.force_login(self.admin)
+        proxy = Proxy.objects.create(
+            name="Local", scheme="http", host="localhost", port=8080
+        )
+        data = dict(
+            name="Test",
+            url="https://example.org/sub",
+            version=XrayValidator().get_versions()[0],
+            test_url="https://example.org",
+            count=5,
+            timeout=10,
+            interval=2,
+            threshold=1000,
+            header_name=["User-Agent", "X-Test"],
+            header_value=["Pulse", "1:2"],
+            proxy=proxy.pk,
+        )
+        self.assertEqual(self.client.post("/subscriptions/new/", data).status_code, 302)
+        s = Subscription.objects.get()
+        self.assertEqual(s.proxy, proxy)
+        self.assertEqual(
+            json.loads(s.headers), {"User-Agent": "Pulse", "X-Test": "1:2"}
+        )
+        edit = f"/subscriptions/{s.pk}/edit/"
+        self.assertContains(self.client.get(edit), "1:2")
+        self.assertEqual(
+            self.client.post(
+                edit, dict(data, proxy="", header_name=[""], header_value=[""])
+            ).status_code,
+            302,
+        )
+        s.refresh_from_db()
+        self.assertIsNone(s.proxy)
+        self.assertEqual(json.loads(s.headers), {})
+
+    def test_channel_switch(self):
+        self.client.force_login(self.admin)
+        data = dict(
+            name="Alerts",
+            kind="telegram",
+            bot_token="123:token",
+            chat_id="42",
+            template="{name}",
+        )
+        self.assertEqual(self.client.post("/channels/new/", data).status_code, 302)
+        channel = Channel.objects.get()
+        self.assertEqual(channel.target, "123:token")
+        edit = f"/channels/{channel.pk}/edit/"
+        self.assertEqual(
+            self.client.post(
+                edit, dict(data, kind="webhook", webhook_url="https://example.com/hook")
+            ).status_code,
+            302,
+        )
+        channel.refresh_from_db()
+        self.assertEqual(
+            (channel.target, channel.chat_id), ("https://example.com/hook", "")
+        )
+
     def test_edit_while_running(self):
         from unittest.mock import patch
 
@@ -21,6 +84,7 @@ class PanelTests(TestCase):
         first = claim()
         data = dict(
             name="edited",
+            url=s.url,
             version=s.version,
             interval=2,
             count=2,
@@ -67,7 +131,7 @@ class PanelTests(TestCase):
         self.assertEqual(proxy.password, "p-secret")
         self.assertEqual(proxy.port, 1081)
         s = Subscription.objects.create(
-            name="test", url="https://example.com", proxy=proxy, use_proxy=True
+            name="test", url="https://example.com", proxy=proxy
         )
         self.client.post(f"/proxies/{proxy.pk}/delete/")
         self.assertTrue(Proxy.objects.exists())

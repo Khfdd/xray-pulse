@@ -4,7 +4,7 @@
 {% else %}
 <div class="heading"><div><h1>{{ title }}</h1>
 <span class="muted">{% if home %}Конфигураций в мониторинге: {{ total }}{% else %}Всего: {{ items|length }}{% endif %} · Обновлено {% now "H:i:s" %}</span></div>
-<a class="btn primary" href="/{{ section }}/new/">＋ Добавить {{ noun }}</a></div>
+<a class="btn primary" href="/{{ section }}/new/"><svg aria-hidden="true"><use href="#plus"/></svg>Добавить {{ noun }}</a></div>
 {% if home %}<div class="metrics">
 {% for code,label,count in metrics %}<div class="card metric {{ code }}"><span><i></i>{{ label }}</span><div><strong>{{ count }}</strong><small>{{ code }}</small></div></div>{% endfor %}
 </div><h2>Подписки <small>{{ items|length }}</small></h2>{% endif %}
@@ -42,7 +42,7 @@
 {% if section == 'subscriptions' %}<h2>Добавьте первую подписку</h2><p>Укажите URL списка Xray JSON, чтобы начать проверку каждого узла.</p>
 {% elif section == 'channels' %}<h2>Каналов пока нет</h2><p>Подключите Telegram или webhook для уведомлений о смене статуса.</p>
 {% else %}<h2>Прокси пока нет</h2><p>Добавьте HTTP или SOCKS5 для загрузки подписок и отправки уведомлений.</p>{% endif %}
-<a class="btn" href="/{{ section }}/new/">＋ Добавить {{ noun }}</a></div>
+<a class="btn" href="/{{ section }}/new/"><svg aria-hidden="true"><use href="#plus"/></svg>Добавить {{ noun }}</a></div>
 {% endif %}
 </section>
 {% if section == 'channels' %}<h2>Журнал доставки</h2><div class="card">

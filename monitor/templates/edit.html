@@ -1,18 +1,31 @@
 {% extends "base.html" %}
+{% load static %}
 {% block main %}
+<script defer src="{% static 'editor.js' %}"></script>
 <div class="editor"><a href="/{{ section }}/" class="back">← {{ title }}</a>
 <h1>{% if item %}Изменить{% else %}Добавить{% endif %} {{ noun }}</h1>
 <form method="post" class="card pad">{% csrf_token %}
 {{ form.non_field_errors }}
 <div class="fields">{% for field in form %}
-<div class="field {{ field.name }}">
-{% if field.field.widget.input_type == "checkbox" and field.name != "channels" %}
+<div class="field {{ field.name }}" {% if field.field.disabled %}hidden{% endif %}>
+{% if field.name == "headers" %}
+<fieldset><legend>{{ field.label }}</legend>
+<div id="header-list">{% for name,value in form.header_rows %}
+<div class="header-row">
+<input type="text" name="header_name" value="{{ name }}" aria-label="Имя заголовка" placeholder="User-Agent" autocomplete="off">
+<input type="text" name="header_value" value="{{ value }}" aria-label="Значение заголовка" placeholder="Значение" autocomplete="off">
+<button type="button" class="danger" aria-label="Удалить заголовок">×</button>
+</div>{% endfor %}</div>
+<button type="button" id="add-header"><svg aria-hidden="true"><use href="#plus"/></svg>Добавить заголовок</button>
+</fieldset>
+{% elif field.field.widget.input_type == "checkbox" and field.name != "channels" %}
 <label class="check">{{ field }} {{ field.label }}</label>
 {% else %}{{ field.label_tag }}{{ field }}{% endif %}
 {% if field.help_text %}<div class="hint">{{ field.help_text }}</div>{% endif %}
 {% if field.name == "channels" and not field.field.queryset %}<a class="hint" href="/channels/new/" target="_blank">Добавить канал уведомлений ↗</a>{% endif %}
 {{ field.errors }}
 </div>{% endfor %}</div>
+{% if section == "channels" %}{% include 'webhook.html' %}{% endif %}
 <div class="actions footer"><button class="primary">Сохранить</button><a class="plain" href="/{{ section }}/">Отмена</a></div>
 </form></div>
 {% endblock %}
