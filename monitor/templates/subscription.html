@@ -1,0 +1,13 @@
+<a class="back" href="/subscriptions/">← Подписки</a>
+<div class="heading"><div><h1>{{ sub.name }}</h1><span class="muted">Xray {{ sub.version }} · {{ sub.count }} запросов · каждые {{ sub.interval }} мин</span></div>
+<div class="actions"><a class="btn" href="/subscriptions/{{ sub.pk }}/edit/">Настройки</a>
+<form method="post" action="/subscriptions/{{ sub.pk }}/check/">{% csrf_token %}<button class="primary" {% if sub.owner or not sub.enabled %}disabled{% endif %}>{% if sub.owner %}Проверка…{% elif not sub.enabled %}Пауза{% else %}Проверить сейчас{% endif %}</button></form></div></div>
+{% if sub.stale %}<p class="notice error">{{ sub.load_error }}. Используется последний сохранённый список.</p>{% endif %}
+<h2>Конфигурации <small>{{ nodes|length }}</small></h2>
+<div class="card scroll"><table><thead><tr><th>№</th><th>Название</th><th>Статус</th><th>Успех</th><th>Медиана</th><th>Проверено</th></tr></thead>
+<tbody>{% for n in nodes %}{% with m=n.last.0 %}<tr>
+<td>{{ n.position }}</td><td><a class="name" href="/nodes/{{ n.pk }}/">{{ n.name }} ↗</a></td>
+<td><span class="badge {{ n.status }}"><i></i>{{ n.status }}</span></td>
+<td>{% if m.attempts %}{{ m.success }} / {{ m.attempts|length }}{% else %}—{% endif %}</td>
+<td>{% if m.latency != None %}{{ m.latency|floatformat:1 }} мс{% else %}—{% endif %}</td><td>{{ m.created|date:"d.m H:i:s"|default:"—" }}</td>
+</tr>{% endwith %}{% empty %}<tr><td colspan="6">{% if sub.updated %}В подписке нет конфигураций{% else %}Ожидание первой загрузки{% endif %}</td></tr>{% endfor %}</tbody></table></div>

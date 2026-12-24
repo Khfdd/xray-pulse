@@ -1,10 +1,12 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.db import connections, close_old_connections
+from django.db import close_old_connections, connections
 from django.utils.timezone import now
+
 from monitor.events import deliver_pending
 from monitor.models import Cycle, Delivery, Node
 from monitor.worker import claim, run_cycle

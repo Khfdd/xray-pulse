@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title|default:"Вход" }} · Pulse</title>
+<link rel="stylesheet" href="{% static 'app.css' %}">
+<script defer src="{% static 'htmx.min.js' %}"></script>
+</head><body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="pulse" viewBox="0 0 32 32"><path d="M2 17h7l4-12 6 22 4-10h7"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+<symbol id="stack" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="route" viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 5h8a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h8"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4"/></symbol>
+</svg>
+{% if section %}<header><div class="wrap bar">
+<a class="brand" href="/"><svg><use href="#pulse"/></svg> Pulse <small>XRAY</small></a>
+<nav>
+<a href="/" class="{% if home %}selected{% endif %}"><svg><use href="#grid"/></svg>Обзор</a>
+<a href="/subscriptions/" class="{% if section == 'subscriptions' and not home %}selected{% endif %}"><svg><use href="#stack"/></svg>Подписки</a>
+<a href="/proxies/" class="{% if section == 'proxies' %}selected{% endif %}"><svg><use href="#route"/></svg>Прокси</a>
+<a href="/channels/" class="{% if section == 'channels' %}selected{% endif %}"><svg><use href="#bell"/></svg>Уведомления</a>
+</nav>
+<form action="/logout/" method="post">{% csrf_token %}<button class="plain" title="{{ user.username }}">Выйти ↗</button></form>
+</div></header>{% endif %}
+<main class="wrap">
+{% for message in messages %}<p role="status" class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
+{% block main %}{% endblock %}
+</main></body></html>

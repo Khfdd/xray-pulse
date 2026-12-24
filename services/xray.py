@@ -121,7 +121,7 @@ class XrayValidator:
     def validate_config(self, version, config):
         with _command(version, config) as command:
             if subprocess.run(
-                [*command, "-test"], timeout=15, capture_output=True
+                [*command, "-test"], timeout=15, capture_output=True, check=False
             ).returncode:
                 raise ValidationError("Xray отклонил конфигурацию")
 

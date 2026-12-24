@@ -1,14 +1,17 @@
 import json
 import uuid
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import timedelta
 from statistics import median
+
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils.timezone import now
+
 from services.subscription import load
-from services.xray import XrayValidator, ValidationError
+from services.xray import ValidationError, XrayValidator
+
 from .events import event
 from .models import Cycle, Measurement, Subscription
 from .sync import sync_nodes

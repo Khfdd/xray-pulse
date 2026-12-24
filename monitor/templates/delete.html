@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block main %}<form method="post" class="card pad editor">{% csrf_token %}
+<h1>Удалить «{{ item }}»?</h1><p>Это действие нельзя отменить.</p>
+<div class="actions"><button class="danger">Удалить</button><a href="/{{ section }}/">Отмена</a></div>
+</form>{% endblock %}

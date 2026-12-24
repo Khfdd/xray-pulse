@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!uv.lock
+!config/
+!manage.py
+!monitor/
+!services/
+!tests/
+**/__pycache__

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="login"><form class="card pad" method="post">
+<div class="brand"><svg><use href="#pulse"/></svg> Pulse <small>XRAY</small></div>
+<h1>Вход в панель</h1>
+{% csrf_token %}{{ form.as_p }}
+<button class="primary">Войти →</button>
+</form></div>
+{% endblock %}

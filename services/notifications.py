@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
 from string import Formatter
+
 import requests
+
 from .subscription import session
 
 FIELDS = (

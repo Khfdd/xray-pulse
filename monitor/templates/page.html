@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block main %}
+<div hx-get="{{ request.path }}" hx-trigger="every 10s [!document.querySelector('details[open]')]" hx-select="#live" hx-target="#live" hx-swap="outerHTML">
+{% include 'content.html' %}
+</div>
+{% endblock %}

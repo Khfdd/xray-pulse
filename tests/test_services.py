@@ -4,7 +4,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from services.subscription import load
-from services.xray import XrayValidator, ValidationError
+from services.xray import ValidationError, XrayValidator
 
 
 class Handler(BaseHTTPRequestHandler):

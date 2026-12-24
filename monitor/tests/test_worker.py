@@ -1,10 +1,12 @@
-from unittest.mock import patch
 from datetime import timedelta
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.utils.timezone import now
-from monitor.models import Subscription, Channel, Delivery
-from monitor.worker import claim, run_cycle, enqueue, classify
+
 from monitor.events import deliver_pending
+from monitor.models import Channel, Delivery, Subscription
+from monitor.worker import claim, classify, enqueue, run_cycle
 from services.notifications import TemporaryFailure
 
 

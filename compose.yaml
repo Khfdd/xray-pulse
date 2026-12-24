@@ -1,0 +1,46 @@
+name: xray-monitor
+x-app: &app
+  image: xray-monitor:local
+  build: .
+  restart: unless-stopped
+  environment:
+    SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    PARALLELISM: ${PARALLELISM:-4}
+    HISTORY_DAYS: ${HISTORY_DAYS:-30}
+    TZ: ${TZ:-UTC}
+    ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
+  volumes:
+    - ./cores:/app/cores:ro
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  web:
+    <<: *app
+    depends_on:
+      db: {condition: service_healthy}
+    ports:
+      - "${PORT:-8080}:8000"
+    command: ["sh","-ec","python manage.py migrate --noinput && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w 2 --threads 4"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    <<: *app
+    depends_on:
+      web: {condition: service_healthy}
+    command: ["python","manage.py","worker"]
+volumes:
+  data:

@@ -1,0 +1,9 @@
+<a class="back" href="/subscriptions/{{ node.subscription_id }}/">← {{ node.subscription }}</a>
+<div class="heading"><h1>{{ node.name }}</h1><span class="badge {{ node.status }}"><i></i>{{ node.status }}</span></div>
+<section class="card pad">
+<div class="split"><b>Медиана задержки, мс</b><span>Uptime: {% if uptime != None %}{{ uptime }}%{% else %}—{% endif %}</span></div>
+<div class="chart">{% for m in rows reversed %}<div class="{{ m.status }}" style="height:{{ m.height }}%" title="{{ m.created|date:'d.m H:i:s' }} · {{ m.status }} · {{ m.latency|default_if_none:'—' }} мс"></div>{% empty %}Ожидание данных{% endfor %}</div>
+<div class="split muted"><span>{{ oldest|date:"d.m H:i" }}</span><span>{{ rows.0.created|date:"d.m H:i" }}</span></div></section>
+<h2>Последние проверки</h2>
+<div class="card">{% for m in rows %}<details id="m{{ m.pk }}"><summary><span>{{ m.created|date:"d.m H:i:s" }}</span> <b class="{{ m.status }}">{{ m.status }}</b> · {{ m.latency|default_if_none:"—" }} мс · {{ m.message }}</summary>
+{% for a in m.attempts %}<div class="attempt">#{{ a.number }} · {% if a.error %}{{ a.error }}{% else %}HTTP {{ a.status_code }} · {{ a.elapsed_ms }} мс{% endif %}</div>{% empty %}<div class="attempt">{{ m.message }}</div>{% endfor %}</details>{% empty %}<p class="pad">Проверок пока нет</p>{% endfor %}</div>

@@ -14,6 +14,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -47,10 +48,11 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
+WHITENOISE_USE_FINDERS = True
 LANGUAGE_CODE = "ru"
 TIME_ZONE = os.getenv("TZ", "UTC")
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = LOGIN_URL
-PARALLELISM = max(1, int(os.getenv("PARALLELISM", 4)))
-HISTORY_DAYS = max(1, int(os.getenv("HISTORY_DAYS", 30)))
+PARALLELISM = max(1, int(os.getenv("PARALLELISM", "4")))
+HISTORY_DAYS = max(1, int(os.getenv("HISTORY_DAYS", "30")))

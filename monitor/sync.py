@@ -1,6 +1,8 @@
 import json
 from collections import Counter, defaultdict, deque
+
 from django.db import transaction
+
 from .models import Node
 
 
@@ -32,7 +34,8 @@ def sync_nodes(subscription, configs):
     counts = Counter(_name(c) for c, n in zip(configs, matches) if not n)
     subscription.nodes.filter(active=True).update(active=False)
     ordered = []
-    for i, (config, node) in enumerate(zip(configs, matches), 1):
+    for i, (config, match) in enumerate(zip(configs, matches), 1):
+        node = match
         name = _name(config)
         if not node and name and counts[name] == 1 and len(remaining[name]) == 1:
             node = remaining[name][0]

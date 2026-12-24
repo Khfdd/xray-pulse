@@ -1,5 +1,6 @@
 from django.db import connection
 from django.test import TestCase
+
 from monitor.models import Subscription
 from monitor.sync import sync_nodes
 
