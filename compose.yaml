@@ -2,7 +2,7 @@ name: xray-monitor
 x-app: &app
   image: xray-monitor:local
   build: .
-  restart: unless-stopped
+  restart: "no"
   environment:
     SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -15,7 +15,7 @@ x-app: &app
 services:
   db:
     image: postgres:17-alpine
-    restart: unless-stopped
+    restart: "no"
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:

@@ -23,7 +23,14 @@ cp .env.example .env
 | `API_WAIT_SECONDS` | Общий срок запроса с очередью, по умолчанию 120 секунд |
 
 ```sh
-docker compose up -d --build
+docker compose up --build
+```
+
+Оставьте терминал открытым. Дождитесь строки `Listening at: http://0.0.0.0:8000` и откройте http://127.0.0.1:8080/login/ (или замените `8080` на `PORT` из `.env`). Порт 8000 используется внутри контейнера. До окончания миграций подключение может сбрасываться. Для остановки нажмите `Ctrl+C`. Контейнеры не перезапускаются автоматически.
+
+Во втором терминале при первой установке:
+
+```sh
 docker compose ps
 docker compose exec web python manage.py createsuperuser
 ```
@@ -78,9 +85,19 @@ HTTP 200 означает, что есть результат, в том чис�
 
 ```sh
 docker compose exec -T db pg_dump -U postgres -Fc postgres > pulse.dump
-docker compose stop worker
-docker compose up -d --build
+```
+
+Остановите текущий запуск через `Ctrl+C`, затем выполните:
+
+```sh
+docker compose up --build
+```
+
+Диагностика во втором терминале:
+
+```sh
 docker compose ps
+curl --noproxy '*' -I http://127.0.0.1:8080/login/
 docker compose logs --tail=80 web worker
 docker compose exec worker python manage.py worker_health
 ```
