@@ -19,9 +19,7 @@ body{--rail:226px}
 .columns,.trends{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
 .columns>*{min-width:0;overflow-wrap:anywhere}
 .trends{grid-template-columns:repeat(3,minmax(0,1fr))}
-.settings{grid-template-columns:minmax(220px,1fr) minmax(0,2fr);align-items:start}
-.settings .editor{width:100%;margin:0}
-.settings h1,h2{font-size:18px;margin:12px 0}
+h2{font-size:18px;margin:12px 0}
 .pad,.metric{padding:18px 20px}
 .card h2,.split h2{margin:0 0 10px}
 .metric strong,.big{font-size:30px}
@@ -32,6 +30,33 @@ body{--rail:226px}
 .line{padding:10px 0;font-size:14px}
 .periods{background:var(--card);border-radius:10px;padding:4px;gap:2px}
 .periods a{padding:6px 12px;border-radius:7px;font-size:14px}
+.periods a:hover{color:var(--accent)}
+.location-title{flex:1 1 200px;min-width:0}
+.location-title h1{margin-bottom:7px}
+.location-tools{margin-left:auto}
+.location-tools .periods{flex-wrap:nowrap}
+.location-stats>.card:first-child{display:flex;flex-direction:column}
+.location-stats .chart{flex:1 0 115px}
+.location-stats .chart div{max-width:none}
+.columns.settings{grid-template-columns:clamp(210px,30%,420px) minmax(0,1fr);align-items:start}
+.settings .editor{max-width:none;width:100%;margin:0}
+.settings .card>h2{margin:0;padding:16px 20px;border-bottom:1px solid var(--line);line-height:26px}
+.peer-list{overflow:hidden}
+.peer-list .row{padding:13px 20px;align-items:center;flex-wrap:nowrap}
+.peer-list .row span:first-child{min-width:0}
+.settings .fields{gap:14px 18px;grid-auto-flow:row dense}
+.settings .field{min-width:0;font:inherit}
+.settings .field input:not([type=checkbox]),.settings .field select{height:42px;padding:8px 11px}
+.settings .field.proxy{grid-column:auto}
+.settings .check{min-height:42px}
+.settings textarea{resize:vertical}
+.settings .usage{margin-top:16px}
+.settings .footer{margin-top:18px;padding-top:16px}
+.settings .footer .DOWN{margin-left:auto;color:#ff808e}
+.settings .webhook-guide{margin-top:14px;padding:12px 0 0}
+.webhook-guide summary{color:var(--accent);font-weight:550}
+.webhook-guide .split{margin-top:12px;flex-wrap:wrap}
+.webhook-guide .split label{margin:0}
 .filters{margin:12px 0 18px}
 .filters input[type=search],.filters select{width:auto;max-width:100%;padding:9px 12px}
 .filters label{margin:0}
@@ -61,8 +86,11 @@ progress{accent-color:var(--accent);height:9px;width:110px}
   body{--rail:202px}
   .trends{grid-template-columns:1fr}
   .columns{grid-template-columns:1fr}
-  .settings .history{max-height:200px}
   .metric{padding:12px}
+}
+@media(max-width:940px){
+  .columns.settings{grid-template-columns:minmax(0,1fr)}
+  .peer-list .history{max-height:155px}
 }
 @media(max-width:760px){
   #rail{display:none;--rail:238px;padding-top:60px}
@@ -74,4 +102,19 @@ progress{accent-color:var(--accent);height:9px;width:110px}
   .periods a{font-size:12px;padding:6px 8px}
   .metric svg{display:none}
   .metric strong{font-size:24px}
+}
+@media(max-width:600px){
+  .location-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 8px}
+  .location-title h1{font-size:23px}
+  .location-tools{display:contents}
+  .location-tools form{grid-area:1/2}
+  .location-tools button{padding:9px 11px}
+  .location-tools .periods{grid-column:1/-1}
+  .location-tools .periods a{flex:1;text-align:center;padding:8px 4px;font-size:14px}
+  .settings-heading .actions{width:100%}
+  .settings-heading .btn{flex:1;padding:9px 6px;font-size:13px;text-align:center}
+  .settings .card>h2{padding:12px 16px}
+  .settings .footer{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}
+  .settings .footer .DOWN{margin:0;text-align:center}
+  .settings .footer button{padding:10px 6px;font-size:13px}
 }

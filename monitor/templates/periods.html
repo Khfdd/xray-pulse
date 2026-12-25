@@ -1,1 +1,3 @@
-<div class="periods">{% for key,hours in periods.items %}<a href="?period={{ key }}" class="{% if key == period %}selected{% endif %}">{{ key }}</a>{% endfor %}</div>
+<div class="periods" role="group" aria-label="Период статистики">
+  {% for key in periods %}<a href="?period={{ key }}" {% if key == period %}class="selected" aria-current="true"{% endif %}>{{ key }}</a>{% endfor %}
+</div>

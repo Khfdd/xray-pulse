@@ -1,7 +1,15 @@
 <a class="back" href="/subscriptions/{{ node.subscription_id }}/">← {{ node.subscription }}</a>
-<div class="heading"><div><h1>{{ node.name }}</h1><span class="badge {{ node.status }}">{{ node.status }}</span> {{ node.since|timesince }}</div>
-{% include "periods.html" %}{% include "recheck.html" with item=node %}</div>
-<div class="columns">
+<div class="heading location-heading">
+  <div class="location-title">
+    <h1>{{ node.name }}</h1>
+    <div class="actions muted"><span class="badge {{ node.status }}">{{ node.status }}</span>{{ node.since|timesince }}</div>
+  </div>
+  <div class="actions location-tools">
+    {% include "periods.html" %}
+    {% include "recheck.html" with item=node %}
+  </div>
+</div>
+<div class="columns location-stats">
 {% include "chart.html" with chart=charts.1 %}
 <section class="card pad"><h2>Статистика</h2>
 <div class="line">Uptime / ошибки <b>{{ uptime|default_if_none:"—" }}% / {{ errors|default_if_none:"—" }}%</b></div>

@@ -1,5 +1,6 @@
-<section class="webhook-guide" hidden>
-  <div class="split"><strong>Запрос webhook</strong>
+<details class="webhook-guide" hidden>
+  <summary>Пример запроса webhook</summary>
+  <div class="split"><label for="example-status">Событие</label>
     <select id="example-status" aria-label="Пример события">
       <option>UP</option><option>DEGRADED</option><option>DOWN</option>
       <option>ERROR</option><option value="source">Ошибка загрузки</option>
@@ -19,4 +20,4 @@
   <p><code>node_id</code> — ID узла, <code>position</code> — номер с единицы, <code>name</code> — remarks. Для события загрузки ID равен 0, позиция — «—». В тестовом запросе ID отсутствует.</p>
   <p><code>success / total</code> — успешные запросы из выполненных. <code>latency</code> — медиана успешных запросов в мс или «—». <code>message</code> — причина, <code>text</code> — результат подстановки в шаблон.</p>
   <p>Ожидаем HTTP 2xx. При сетевой ошибке, 408, 429 или 5xx — до трёх повторов через 1, 5 и 15 минут. Новый статус заменяет ожидающий повтор. Тест отправляется один раз.</p>
-</section>
+</details>
