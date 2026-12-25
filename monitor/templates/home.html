@@ -1,0 +1,19 @@
+<div class="heading"><div><h1>Home</h1><span class="muted">Состояние сервиса · {% now "H:i:s" %}</span></div>{% include "periods.html" %}</div>
+<div class="metrics">
+<a href="/subscriptions/" class="card metric"><span>Подписки</span><div><strong>{{ subscriptions }}</strong><svg><use href="#stack"/></svg></div></a>
+<div class="card metric"><span>Локации</span><div><strong>{{ locations }}</strong><svg><use href="#route"/></svg></div></div>
+<a href="/incidents/" class="card metric {% if open_count %}DOWN{% endif %}"><span>Активные инциденты</span><div><strong>{{ open_count }}</strong><svg><use href="#pulse"/></svg></div></a>
+<div class="card metric"><span>Средний пинг</span><div><strong>{{ ping|default_if_none:"—" }}</strong><small>мс</small></div></div>
+</div>
+<div class="columns">
+<section class="card pad"><div class="split"><h2>Доступность</h2><strong class="big UP">{{ uptime|default_if_none:"—" }}%</strong></div>
+<div class="strip">{% for code,label,n in metrics %}{% if n %}<div class="{{ code }}" style="flex:{{ n }}"></div>{% endif %}{% endfor %}</div>
+<div class="legend">{% for code,label,n in metrics %}<span class="{{ code }}"><i></i>{{ label }} · {{ n }}</span>{% endfor %}</div>
+<div class="split muted"><span>Проверок: {{ checks }}</span><span>Новых инцидентов: {{ count }}</span></div></section>
+<section class="card pad"><h2>Состояние сервиса</h2>
+<div class="line"><span>Worker · {{ worker.seen|date:"d.m H:i:s"|default:"нет сигнала" }}</span>{% if worker.alive %}<b class="UP">Работает</b>{% else %}<b class="DOWN">Недоступен</b>{% endif %}</div>
+<div class="line">PostgreSQL <b class="UP">Подключена</b></div>
+<div class="line">Xray {% if worker.alive and worker.versions %}<b class="UP">{{ worker.versions|join:", " }}</b>{% else %}<b class="DOWN">Недоступен</b>{% endif %}</div>
+<div class="line">В работе / в очереди <b>{% if worker.alive %}{{ worker.active }}{% else %}—{% endif %} / {{ queue }}</b></div></section>
+</div>
+<div class="trends">{% for chart in charts %}{% include "chart.html" %}{% endfor %}</div>

@@ -1,0 +1,5 @@
+{% if not s.enabled %}Пауза{% elif cycle and s.busy %}
+{% if cycle.total %}<progress value="{{ cycle.done }}" max="{{ cycle.total }}"></progress> {% widthratio cycle.done cycle.total 100 %}%
+<div class="hint">{{ cycle.done }}/{{ cycle.total }} · прошло {{ cycle.started|timesince }} · осталось ≈ {{ cycle.eta }}</div>
+{% else %}Загрузка…{% endif %}
+{% elif s.busy or s.due <= current_time %}В очереди{% else %}<span class="muted" data-due="{{ s.due|date:'U' }}">{{ s.due|date:"d.m H:i:s" }}</span>{% endif %}

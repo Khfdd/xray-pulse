@@ -1,0 +1,3 @@
+<form action="/subscriptions/{{ s.pk }}/favorite/" method="post">{% csrf_token %}
+<input type="hidden" name="next" value="{{ request.get_full_path }}">
+<button class="plain star" title="Избранное" aria-pressed="{% if s.pk in star_ids %}true{% else %}false{% endif %}">{% if s.pk in star_ids %}★{% else %}☆{% endif %}</button></form>

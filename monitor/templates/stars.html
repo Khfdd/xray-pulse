@@ -1,0 +1,6 @@
+{% if refresh %}<b id="open-count" hx-swap-oob="true">{{ open_count|default:"" }}</b>{% endif %}
+<span class="caption">Избранное</span>
+{% for s in stars %}
+<a href="/subscriptions/{{ s.pk }}/" title="{{ s.name }}">★ <span>{{ s.name }}</span>
+{% if not s.enabled %}<i class="PENDING" title="Пауза"></i>{% elif s.critical or s.stale %}<i class="DOWN" title="Critical"></i>{% elif s.warning %}<i class="DEGRADED" title="Warning"></i>{% endif %}</a>
+{% empty %}<span class="hint">Закрепите подписку звёздочкой</span>{% endfor %}

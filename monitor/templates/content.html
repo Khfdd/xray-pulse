@@ -1,53 +1,28 @@
 <div id="live">
-{% if node %}{% include "history.html" %}
+{% if home %}{% include "home.html" %}
+{% elif section == "incidents" %}{% include "incidents.html" %}
+{% elif node %}{% include "history.html" %}
 {% elif sub %}{% include "subscription.html" %}
-{% else %}
-<div class="heading"><div><h1>{{ title }}</h1>
-<span class="muted">{% if home %}Конфигураций в мониторинге: {{ total }}{% else %}Всего: {{ items|length }}{% endif %} · Обновлено {% now "H:i:s" %}</span></div>
-<a class="btn primary" href="/{{ section }}/new/"><svg aria-hidden="true"><use href="#plus"/></svg>Добавить {{ noun }}</a></div>
-{% if home %}<div class="metrics">
-{% for code,label,count in metrics %}<div class="card metric {{ code }}"><span><i></i>{{ label }}</span><div><strong>{{ count }}</strong><small>{{ code }}</small></div></div>{% endfor %}
-</div><h2>Подписки <small>{{ items|length }}</small></h2>{% endif %}
-<section class="card">
-{% if items %}
-{% for item in items %}
-<div class="row">
-<div class="identity"><div class="icon"><svg><use href="#{% if section == 'subscriptions' %}stack{% elif section == 'channels' %}bell{% else %}route{% endif %}"/></svg></div>
-<div>
-{% if section == 'subscriptions' %}
-<a class="name" href="/subscriptions/{{ item.pk }}/">{{ item.name }}</a>
-<div class="muted">Xray {{ item.version }} · каждые {{ item.interval }} мин</div>
-{% if item.stale %}<span class="ERROR">Источник недоступен · сохранённый список</span>{% endif %}
-{% elif section == 'channels' %}<b>{{ item.name }}</b><div class="muted">{{ item.get_kind_display }} · {{ item.proxy|default:"Без прокси" }}</div>
-{% else %}<b>{{ item.name }}</b><div class="muted">{{ item.get_scheme_display }} · {{ item.host }}:{{ item.port }}</div>{% endif %}
-</div></div>
-{% if section == 'subscriptions' %}
-<div><b>{{ item.up }} / {{ item.current|length }}</b> доступны<div class="muted">{{ item.updated|date:"d.m H:i:s"|default:"Ещё не проверялась" }}</div></div>
-<div class="actions">
-{% if not item.enabled %}Пауза{% elif item.owner %}Проверка…{% else %}
-{% for status,n in item.summary %}<span class="badge {{ status }}"><i></i>{{ n }} {{ status }}</span>{% empty %}Ожидание{% endfor %}{% endif %}
-</div>
-{% elif section == 'channels' %}
-<span>{% if item.enabled %}Включён{% else %}Отключён{% endif %}</span>
-<form action="/channels/{{ item.pk }}/test/" method="post">{% csrf_token %}<button>Тест</button></form>
-{% endif %}
-<div class="actions">
-{% if section == 'subscriptions' %}<a class="btn" href="/subscriptions/{{ item.pk }}/">Открыть →</a>{% endif %}
-<a class="plain" href="/{{ section }}/{{ item.pk }}/edit/">Изменить</a>
-<a class="danger" href="/{{ section }}/{{ item.pk }}/delete/" aria-label="Удалить {{ item.name }}" title="Удалить">×</a></div>
-</div>
-{% endfor %}
-{% else %}
-<div class="empty"><div class="icon"><svg><use href="#{% if section == 'subscriptions' %}stack{% elif section == 'channels' %}bell{% else %}route{% endif %}"/></svg></div>
-{% if section == 'subscriptions' %}<h2>Добавьте первую подписку</h2><p>Укажите URL списка Xray JSON, чтобы начать проверку каждого узла.</p>
-{% elif section == 'channels' %}<h2>Каналов пока нет</h2><p>Подключите Telegram или webhook для уведомлений о смене статуса.</p>
-{% else %}<h2>Прокси пока нет</h2><p>Добавьте HTTP или SOCKS5 для загрузки подписок и отправки уведомлений.</p>{% endif %}
-<a class="btn" href="/{{ section }}/new/"><svg aria-hidden="true"><use href="#plus"/></svg>Добавить {{ noun }}</a></div>
-{% endif %}
-</section>
-{% if section == 'channels' %}<h2>Журнал доставки</h2><div class="card">
-{% for log in logs %}<div class="row"><span class="muted">{{ log.created|date:"d.m H:i:s" }}</span><b>{{ log.channel }}</b><span>{{ log.context.subscription }} / {{ log.context.name }}</span><b class="{{ log.context.status }}">{{ log.context.status }}</b>
+{% elif section == "channels" %}
+<div class="heading"><h1>Журнал доставки</h1><a class="btn" href="/channels/">Каналы</a></div>
+<div class="card">{% for log in logs %}<div class="row"><span class="muted">{{ log.created|date:"d.m H:i:s" }}</span><b>{{ log.channel }}</b><span>{{ log.context.subscription }} / {{ log.context.name }}</span><b class="{{ log.context.status }}">{{ log.context.status }}</b>
 <span>{{ log.result }}{% if log.due and log.tries %} · повтор {{ log.due|date:"H:i" }}{% endif %}</span></div>
-{% empty %}<p class="pad muted">Здесь появятся результаты отправки уведомлений.</p>{% endfor %}</div>{% endif %}
+{% empty %}<p class="pad muted">Здесь появятся результаты отправки уведомлений.</p>{% endfor %}</div>
+{% else %}
+<div class="heading"><h1>Подписки</h1><a class="btn primary" href="/subscriptions/new/">＋ Добавить подписку</a></div>
+{% include "filters.html" %}
+<div class="card scroll"><table><thead><tr><th>Название</th><th>Доступны</th><th>Проблемы</th><th>Пинг</th><th>Проверка</th><th></th></tr></thead>
+<tbody>{% for s in items %}<tr>
+<td><div class="actions">{% include "star.html" %}<a class="name" href="/subscriptions/{{ s.pk }}/">{{ s.name }}</a></div></td>
+<td>{{ s.UP }} / {{ s.total }}</td>
+<td>{% if s.stale %}<span class="DOWN">Источник</span>{% endif %}
+{% if s.DOWN %}<span class="badge DOWN">{{ s.DOWN }} DOWN</span>{% endif %}
+{% if s.ERROR %}<span class="badge ERROR">{{ s.ERROR }} ERROR</span>{% endif %}
+{% if s.DEGRADED %}<span class="badge DEGRADED">{{ s.DEGRADED }} WARN</span>{% endif %}
+{% if not s.stale and not s.DOWN and not s.ERROR and not s.DEGRADED %}—{% endif %}</td>
+<td>{{ s.ping|floatformat:0|default:"—" }} мс</td>
+<td>{% include "progress.html" with cycle=s.running.0 %}</td>
+<td><a class="plain" href="/subscriptions/{{ s.pk }}/edit/">Настройки</a><a class="danger" href="/subscriptions/{{ s.pk }}/delete/" title="Удалить">×</a></td></tr>
+{% empty %}<tr><td colspan="6" class="empty">Подписок не найдено</td></tr>{% endfor %}</tbody></table></div>
 {% endif %}
 </div>

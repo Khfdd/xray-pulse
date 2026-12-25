@@ -15,7 +15,9 @@ from services.subscription import load
 from services.xray import Attempt, ValidationError, XrayValidator
 
 from .events import event
+from .incidents import record_status
 from .models import Cycle, Measurement, Node, Subscription
+from .stats import accumulate
 from .sync import sync_nodes
 
 pool = ThreadPoolExecutor(max_workers=settings.PARALLELISM)
@@ -46,7 +48,21 @@ def _available() -> QuerySet[Subscription]:
 
 
 def enqueue(subscription: Subscription) -> bool:
-    return bool(_available().filter(pk=subscription.pk).update(due=now()))
+    return bool(_available().filter(pk=subscription.pk, selected=[]).update(due=now()))
+
+
+@transaction.atomic
+def enqueue_nodes(subscription: Subscription, ids: list[int]) -> bool:
+    s = _available().select_for_update().filter(pk=subscription.pk, selected=[]).first()
+    if (
+        not s
+        or not ids
+        or s.nodes.filter(active=True, pk__in=ids).count() != len(set(ids))
+    ):
+        return False
+    s.selected = sorted(set(ids))
+    s.save(update_fields=["selected"])
+    return True
 
 
 @transaction.atomic
@@ -54,16 +70,33 @@ def claim() -> Cycle | None:
     s = (
         _available()
         .select_for_update(skip_locked=True)
-        .filter(due__lte=now())
+        .filter(Q(due__lte=now()) | ~Q(selected=[]))
         .order_by("due", "pk")
         .first()
     )
     if not s:
         return None
+    Cycle.objects.filter(subscription=s, finished=None).update(
+        finished=now(), state="FAILED", reason="Аренда истекла"
+    )
+    previous = (
+        Cycle.objects.filter(
+            subscription=s, state="COMPLETED", manual=False, done__gt=0
+        )
+        .order_by("-pk")
+        .first()
+    )
+    estimate = (
+        (previous.finished - previous.started).total_seconds() / previous.done
+        if previous and previous.finished
+        else None
+    )
     s.owner = uuid.uuid4()
     s.lease = now() + LEASE
     s.save(update_fields=["lease", "owner"])
-    return Cycle.objects.create(subscription=s)
+    return Cycle.objects.create(
+        subscription=s, manual=bool(s.selected), estimate=estimate
+    )
 
 
 def _owned(s: Subscription) -> QuerySet[Subscription]:
@@ -88,6 +121,14 @@ def _refresh(s: Subscription) -> list[Node]:
             nodes = sync_nodes(s, configs)
         if bool(error) != s.stale:
             event(s, "ERROR" if error else "UP", error or "Загрузка восстановлена")
+        if error or s.stale:
+            record_status(
+                s,
+                None,
+                "ERROR" if error else "UP",
+                error or "Загрузка восстановлена",
+                now(),
+            )
         _owned(s).update(stale=bool(error), load_error=error, lease=now() + LEASE)
         return nodes
 
@@ -127,16 +168,68 @@ def _save(cycle: Cycle, node: Node, data: ProbeResult) -> None:
     if not _owned(s).select_for_update().first():
         return
     result = Measurement.objects.create(node=node, cycle=cycle, **data)
+    accumulate(result)
+    cycle.done += 1
+    cycle.save(update_fields=["done"])
+    if result.status != "UP" or node.status != result.status:
+        record_status(s, node, result.status, result.message, result.created)
+    node.ping = result.latency
     if node.status != result.status:
         if node.status != "PENDING" or result.status != "UP":
             event(s, result.status, result.message, node, result)
         node.status = result.status
-        node.save(update_fields=["status"])
+        node.since = result.created
+    node.save(update_fields=["status", "since", "ping"])
 
 
 def run_cycle(cycle: Cycle) -> None:
     s = cycle.subscription
-    nodes = iter(_refresh(s))
+    failure = ""
+    try:
+        batch = (
+            list(s.nodes.filter(active=True, pk__in=s.selected))
+            if cycle.manual
+            else _refresh(s)
+        )
+        cycle.total = len(batch)
+        Cycle.objects.filter(pk=cycle.pk, finished=None).update(total=len(batch))
+        _run_batch(cycle, batch)
+    except Exception as exc:
+        failure = type(exc).__name__
+        raise
+    finally:
+        _finish(cycle, failure)
+
+
+def _finish(cycle: Cycle, failure: str) -> None:
+    s = cycle.subscription
+    with transaction.atomic():
+        current = (
+            Subscription.objects.select_for_update()
+            .filter(pk=s.pk, owner=s.owner)
+            .first()
+        )
+        if current:
+            finished = now()
+            cancelled = current.due != s.due or not current.enabled
+            state = "CANCELLED" if cancelled else "FAILED" if failure else "COMPLETED"
+            Cycle.objects.filter(pk=cycle.pk, finished=None).update(
+                finished=finished, state=state, reason=failure
+            )
+            if not cancelled and not cycle.manual:
+                current.due = finished + (
+                    timedelta(seconds=30) if failure else timedelta(minutes=s.interval)
+                )
+                if not failure:
+                    current.updated = finished
+            current.selected = []
+            current.owner = current.lease = None
+            current.save(update_fields=["selected", "due", "updated", "owner", "lease"])
+
+
+def _run_batch(cycle: Cycle, batch: list[Node]) -> None:
+    s = cycle.subscription
+    nodes = iter(batch)
     running = {}
     try:
         while _owned(s).update(lease=now() + LEASE):
@@ -161,11 +254,3 @@ def run_cycle(cycle: Cycle) -> None:
                 Subscription.objects.filter(pk=s.pk, owner=s.owner).update(
                     lease=now() + LEASE
                 )
-    with transaction.atomic():
-        finished = now()
-        Cycle.objects.filter(pk=cycle.pk).update(finished=finished)
-        current = Subscription.objects.filter(pk=s.pk, owner=s.owner)
-        current.filter(due=s.due).update(
-            due=finished + timedelta(minutes=s.interval), updated=finished
-        )
-        current.update(owner=None, lease=None)

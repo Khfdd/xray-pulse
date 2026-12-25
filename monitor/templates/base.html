@@ -3,6 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title|default:"Вход" }} · Pulse</title>
 <link rel="stylesheet" href="{% static 'app.css' %}">
+<link rel="stylesheet" href="{% static 'panel.css' %}">
+<script defer src="{% static 'panel.js' %}"></script>
 <script defer src="{% static 'htmx.min.js' %}"></script>
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -13,16 +15,20 @@
 <symbol id="route" viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 5h8a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h8"/></symbol>
 <symbol id="bell" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4"/></symbol>
 </svg>
-{% if section %}<header><div class="wrap bar">
-<a class="brand" href="/"><svg><use href="#pulse"/></svg> Pulse <small>XRAY</small></a>
+{% if section %}
+<button id="menu" aria-label="Меню" aria-controls="rail">☰</button>
+<aside id="rail">
+<a class="brand" href="/"><svg><use href="#pulse"/></svg><span>Pulse <small>XRAY</small></span></a>
 <nav>
-<a href="/" class="{% if home %}selected{% endif %}"><svg><use href="#grid"/></svg>Обзор</a>
-<a href="/subscriptions/" class="{% if section == 'subscriptions' and not home %}selected{% endif %}"><svg><use href="#stack"/></svg>Подписки</a>
-<a href="/proxies/" class="{% if section == 'proxies' %}selected{% endif %}"><svg><use href="#route"/></svg>Прокси</a>
-<a href="/channels/" class="{% if section == 'channels' %}selected{% endif %}"><svg><use href="#bell"/></svg>Уведомления</a>
+<a href="/" title="Home" class="{% if home %}selected{% endif %}"><svg><use href="#grid"/></svg><span>Home</span></a>
+<a href="/incidents/" title="Инциденты" class="{% if section == 'incidents' %}selected{% endif %}"><svg><use href="#pulse"/></svg><span>Инциденты</span><b id="open-count">{{ open_count|default:"" }}</b></a>
+<a href="/subscriptions/" title="Подписки" class="{% if section == 'subscriptions' %}selected{% endif %}"><svg><use href="#stack"/></svg><span>Подписки</span></a>
+<a href="/channels/" title="Уведомления" class="{% if section == 'channels' %}selected{% endif %}"><svg><use href="#bell"/></svg><span>Уведомления</span></a>
+<a href="/proxies/" title="Прокси" class="{% if section == 'proxies' %}selected{% endif %}"><svg><use href="#route"/></svg><span>Прокси</span></a>
 </nav>
-<form action="/logout/" method="post">{% csrf_token %}<button class="plain" title="{{ user.username }}">Выйти ↗</button></form>
-</div></header>{% endif %}
+<nav id="stars" hx-get="/sidebar/" hx-trigger="every 10s">{% include "stars.html" %}</nav>
+<form action="/logout/" method="post">{% csrf_token %}<span>{{ user.username }}</span><button class="plain" title="Выйти">↪ <span>Выйти</span></button></form>
+</aside>{% endif %}
 <main class="wrap">
 {% for message in messages %}<p role="status" class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
 {% block main %}{% endblock %}

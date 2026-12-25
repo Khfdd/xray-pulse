@@ -1,0 +1,7 @@
+<form class="filters" method="get" id="filters" hx-preserve>
+<input type="search" name="q" value="{{ request.GET.q }}" placeholder="Поиск по названию" aria-label="Поиск">
+<select name="status" aria-label="Статус"><option value="">Все статусы</option>
+{% for code,label in statuses %}<option value="{{ code }}" {% if request.GET.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+{% if sub %}<label><input type="checkbox" name="bad" {% if request.GET.bad %}checked{% endif %}> Только проблемные</label>
+{% else %}<label><input type="checkbox" name="stars" {% if request.GET.stars %}checked{% endif %}> Избранные</label>{% endif %}
+<button>Применить</button><a class="plain" href="{{ request.path }}">Сбросить</a></form>

@@ -10,6 +10,8 @@ x-app: &app
     HISTORY_DAYS: ${HISTORY_DAYS:-30}
     TZ: ${TZ:-UTC}
     ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
+    API_TOKEN: ${API_TOKEN:-}
+    API_WAIT_SECONDS: ${API_WAIT_SECONDS:-120}
 services:
   db:
     image: postgres:17-alpine
@@ -29,7 +31,7 @@ services:
       db: {condition: service_healthy}
     ports:
       - "${PORT:-8080}:8000"
-    command: ["sh","-ec","python manage.py migrate --noinput && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w 2 --threads 4"]
+    command: ["sh","-ec","python manage.py migrate --noinput && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w 2 --threads 4 --timeout $$((API_WAIT_SECONDS+30))"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login/')"]
       interval: 10s
@@ -40,5 +42,10 @@ services:
     depends_on:
       web: {condition: service_healthy}
     command: ["python","manage.py","worker"]
+    healthcheck:
+      test: ["CMD","python","manage.py","worker_health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 volumes:
   data:

@@ -2,7 +2,11 @@
 {% load static %}
 {% block main %}
 <script defer src="{% static 'editor.js' %}"></script>
-<div class="editor"><a href="/{{ section }}/" class="back">← {{ title }}</a>
+{% if section != "subscriptions" %}
+<div class="heading"><h1>{{ title }}</h1><div class="actions">{% if section == "channels" %}<a class="btn" href="/channels/?log=1">Журнал доставки</a>{% endif %}<a class="btn primary" href="/{{ section }}/new/">＋ Добавить {{ noun }}</a></div></div>
+<div class="columns settings"><div class="card history">{% for peer in peers %}<a href="/{{ section }}/{{ peer.pk }}/edit/" class="row {% if item == peer %}selected{% endif %}">{{ peer.name }} <span>›</span></a>{% empty %}<p class="pad muted">Здесь появятся настройки</p>{% endfor %}</div>
+{% endif %}
+<div class="editor">{% if section == "subscriptions" %}<a href="/{{ section }}/" class="back">← {{ title }}</a>{% endif %}
 <h1>{% if item %}Изменить{% else %}Добавить{% endif %} {{ noun }}</h1>
 <form method="post" class="card pad">{% csrf_token %}
 {{ form.non_field_errors }}
@@ -27,5 +31,10 @@
 </div>{% endfor %}</div>
 {% if section == "channels" %}{% include 'webhook.html' %}{% endif %}
 <div class="actions footer"><button class="primary">Сохранить</button><a class="plain" href="/{{ section }}/">Отмена</a></div>
-</form></div>
+</form>
+{% if item and section != "subscriptions" %}<div class="row">
+{% if section == "channels" %}<form method="post" action="/channels/{{ item.pk }}/test/">{% csrf_token %}<button>Тестовая отправка</button></form>
+{% else %}<span>Используется: {{ related|join:", "|default:"—" }}</span>{% endif %}
+<a class="plain DOWN" href="/{{ section }}/{{ item.pk }}/delete/">Удалить</a></div>{% endif %}
+</div>{% if section != "subscriptions" %}</div>{% endif %}
 {% endblock %}

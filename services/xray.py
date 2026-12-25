@@ -142,5 +142,10 @@ class XrayValidator:
         timeout: float = 10,
     ) -> list[Attempt]:
         self.validate_config(version, config)
+        return self.probe(version, url, config, count, timeout)
+
+    def probe(
+        self, version: str, url: str, config: Config, count: int, timeout: float
+    ) -> list[Attempt]:
         with _running(version, config) as proxy:
             return [_attempt(proxy, url, timeout, n + 1) for n in range(count)]

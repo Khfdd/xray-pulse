@@ -1,7 +1,9 @@
 import json
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.timezone import now
@@ -102,17 +104,24 @@ class Subscription(Named):
     )
     channels = models.ManyToManyField(Channel, blank=True, verbose_name="Уведомления")
     enabled = models.BooleanField("Мониторинг включён", default=True)
-    due = models.DateTimeField(default=now)
+    due = models.DateTimeField(default=now, db_index=True)
+    selected = models.JSONField(default=list)
+    favorites = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True)
     lease = models.DateTimeField(null=True)
     owner = models.UUIDField(null=True)
     stale = models.BooleanField(default=False)
     load_error = models.CharField(max_length=200, blank=True)
     updated = models.DateTimeField(null=True)
 
+    @property
+    def busy(self) -> bool:
+        return bool(self.selected or (self.lease and self.lease > now()))
+
 
 class Node(models.Model):
     if TYPE_CHECKING:
         measurements: models.Manager["Measurement"]
+        last: list["Measurement"]
 
     subscription = models.ForeignKey(
         Subscription, on_delete=models.CASCADE, related_name="nodes"
@@ -121,6 +130,8 @@ class Node(models.Model):
     name = models.TextField()
     raw = Secret()
     active = models.BooleanField(default=True)
+    since = models.DateTimeField(null=True)
+    ping = models.FloatField(null=True)
     status = models.CharField(max_length=10, default="PENDING")
 
     @property
@@ -133,8 +144,22 @@ class Node(models.Model):
 
 class Cycle(models.Model):
     subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE)
-    started = models.DateTimeField(auto_now_add=True)
+    started = models.DateTimeField(auto_now_add=True, db_index=True)
     finished = models.DateTimeField(null=True)
+    state = models.CharField(max_length=16, default="RUNNING")
+    reason = models.CharField(max_length=200, blank=True)
+    manual = models.BooleanField(default=False)
+    done = models.PositiveIntegerField(default=0)
+    total = models.PositiveIntegerField(default=0)
+    estimate = models.FloatField(null=True)
+
+    @property
+    def eta(self) -> str:
+        elapsed = (now() - self.started).total_seconds()
+        rate = elapsed / self.done if self.done else self.estimate
+        if not rate or not self.total:
+            return "—"
+        return str(timedelta(seconds=round(rate * (self.total - self.done))))
 
 
 class Measurement(models.Model):
@@ -152,6 +177,11 @@ class Measurement(models.Model):
 
     class Meta:
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["node", "-id"]),
+            models.Index(fields=["node", "created"]),
+            models.Index(fields=["created"]),
+        ]
         constraints = [
             models.UniqueConstraint(fields=["node", "cycle"], name="node_cycle")
         ]
@@ -162,6 +192,88 @@ class Delivery(models.Model):
     subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, null=True)
     context = models.JSONField()
     created = models.DateTimeField(auto_now_add=True)
-    due = models.DateTimeField(default=now, null=True)
+    due = models.DateTimeField(default=now, null=True, db_index=True)
     tries = models.PositiveSmallIntegerField(default=0)
     result = models.CharField(max_length=128, default="В очереди")
+
+
+class WorkerState(models.Model):
+    seen = models.DateTimeField(default=now)
+    versions = models.JSONField(default=list)
+    active = models.PositiveIntegerField(default=0)
+
+    @property
+    def alive(self) -> bool:
+        return self.seen >= now() - timedelta(seconds=30)
+
+
+def worker_alive() -> bool:
+    return WorkerState.objects.filter(
+        pk=1, seen__gte=now() - timedelta(seconds=30)
+    ).exists()
+
+
+class ApiJob(models.Model):
+    payload = Secret()
+    expires = models.DateTimeField(db_index=True)
+    claimed = models.BooleanField(default=False)
+    response = models.JSONField(null=True)
+
+
+class Incident(models.Model):
+    subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE)
+    node = models.ForeignKey(Node, null=True, on_delete=models.CASCADE)
+    started = models.DateTimeField(default=now, db_index=True)
+    ended = models.DateTimeField(null=True, db_index=True)
+    partial = models.BooleanField(default=False)
+    status = models.CharField(max_length=12)
+    message = models.TextField()
+    changes = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["-started"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["node"],
+                condition=models.Q(ended=None, node__isnull=False),
+                name="open_node",
+            ),
+            models.UniqueConstraint(
+                fields=["subscription"],
+                condition=models.Q(ended=None, node=None),
+                name="open_source",
+            ),
+        ]
+
+    @property
+    def duration(self) -> str:
+        return ("≥ " if self.partial else "") + str(
+            (self.ended or now()) - self.started
+        ).split(".")[0]
+
+    def downtime(self, start: datetime, end: datetime) -> float:
+        until = min(self.ended or end, end)
+        seconds = 0.0
+        for change in reversed(self.changes):
+            at = datetime.fromisoformat(change["at"])
+            if change["status"] == "DOWN":
+                seconds += max(0, (until - max(start, at)).total_seconds())
+            until = at
+        return seconds
+
+
+class Bucket(models.Model):
+    node = models.ForeignKey(Node, on_delete=models.CASCADE)
+    start = models.DateTimeField(db_index=True)
+    hours = models.PositiveSmallIntegerField()
+    checks = models.PositiveIntegerField()
+    attempts = models.PositiveIntegerField()
+    success = models.PositiveIntegerField()
+    latency = models.FloatField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["node", "hours", "start"], name="node_bucket"
+            )
+        ]

@@ -1,17 +1,12 @@
 import json
-from collections import Counter, defaultdict, deque
+from collections import defaultdict, deque
 
 from django.db import transaction
 
 from services.subscription import Config
 
+from .incidents import close_cases
 from .models import Node, Subscription
-
-
-def _key(config: Config) -> str:
-    return json.dumps(
-        {k: v for k, v in config.items() if k != "remarks"}, sort_keys=True
-    )
 
 
 def _name(config: Config) -> str:
@@ -21,31 +16,28 @@ def _name(config: Config) -> str:
 
 @transaction.atomic
 def sync_nodes(subscription: Subscription, configs: list[Config]) -> list[Node]:
-    by_config: defaultdict[str, deque[Node]] = defaultdict(deque)
-    for node in subscription.nodes.select_for_update().filter(active=True):
-        by_config[_key(node.config)].append(node)
-    matches = []
-    for config in configs:
-        candidates = by_config[_key(config)]
-        matches.append(candidates.popleft() if candidates else None)
-
-    remaining: defaultdict[str, list[Node]] = defaultdict(list)
-    for group in by_config.values():
-        for node in group:
-            remaining[_name(node.config)].append(node)
-    counts = Counter(_name(c) for c, n in zip(configs, matches) if not n)
-    subscription.nodes.filter(active=True).update(active=False)
-    ordered = []
-    for i, (config, match) in enumerate(zip(configs, matches), 1):
-        node = match
-        name = _name(config)
-        if not node and name and counts[name] == 1 and len(remaining[name]) == 1:
-            node = remaining[name][0]
-        node = node or Node(subscription=subscription)
-        node.position = i
-        node.name = name or f"Конфигурация №{i}"
-        node.raw = json.dumps(config, ensure_ascii=False)
-        node.active = True
-        node.save()
+    previous: defaultdict[str | int, deque[Node]] = defaultdict(deque)
+    for node in subscription.nodes.filter(active=True).select_for_update():
+        previous[_name(node.config) or node.position].append(node)
+    ordered, created, changed = [], [], []
+    for i, config in enumerate(configs, 1):
+        remarks = _name(config)
+        name = remarks or f"Конфигурация №{i}"
+        group = previous[remarks or i]
+        raw = json.dumps(config, ensure_ascii=False)
+        if group:
+            node = group.popleft()
+            if (node.position, node.name, node.raw) != (i, name, raw):
+                node.position, node.name, node.raw = i, name, raw
+                changed.append(node)
+        else:
+            node = Node(subscription=subscription, position=i, name=name, raw=raw)
+            created.append(node)
         ordered.append(node)
+    removed = [n.pk for group in previous.values() for n in group]
+    if removed:
+        close_cases(subscription, "Архив", removed)
+        Node.objects.filter(pk__in=removed).update(active=False)
+    Node.objects.bulk_create(created, batch_size=500)
+    Node.objects.bulk_update(changed, ["position", "name", "raw"], batch_size=500)
     return ordered

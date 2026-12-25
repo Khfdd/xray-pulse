@@ -32,6 +32,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "monitor.views.sidebar",
             ]
         },
     }
@@ -56,3 +57,5 @@ LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = LOGIN_URL
 PARALLELISM = max(1, int(os.getenv("PARALLELISM", "4")))
 HISTORY_DAYS = max(1, int(os.getenv("HISTORY_DAYS", "30")))
+API_TOKEN = os.getenv("API_TOKEN", "")
+API_WAIT_SECONDS = max(1, int(os.getenv("API_WAIT_SECONDS", "120")))

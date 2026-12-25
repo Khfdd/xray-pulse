@@ -1,0 +1,1 @@
+<div class="periods">{% for key,hours in periods.items %}<a href="?period={{ key }}" class="{% if key == period %}selected{% endif %}">{{ key }}</a>{% endfor %}</div>

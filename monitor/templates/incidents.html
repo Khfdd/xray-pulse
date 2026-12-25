@@ -1,0 +1,22 @@
+<div class="heading"><h1>Инциденты</h1><div class="periods">
+<a href="?tab=open" class="{% if tab == 'open' %}selected{% endif %}">Активные · {{ open_count }}</a>
+<a href="?tab=closed" class="{% if tab == 'closed' %}selected{% endif %}">Завершённые</a>
+<a href="?tab=all" class="{% if tab == 'all' %}selected{% endif %}">Все</a></div></div>
+<form class="filters" id="filters" hx-preserve><input type="hidden" name="tab" value="{{ tab }}">
+<input type="search" name="q" value="{{ request.GET.q }}" placeholder="Локация, причина…">
+<select name="sub" aria-label="Подписка"><option value="">Все подписки</option>{% for s in subscriptions %}<option value="{{ s.pk }}" {% if request.GET.sub == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+<select name="level" aria-label="Критичность"><option value="">Критичность</option><option value="warn" {% if request.GET.level == "warn" %}selected{% endif %}>Warning</option><option value="critical" {% if request.GET.level == "critical" %}selected{% endif %}>Critical</option></select>
+<select name="period" aria-label="Период"><option value="">За всё время</option>{% for key in periods %}<option {% if key == request.GET.period %}selected{% endif %}>{{ key }}</option>{% endfor %}</select>
+<button>Применить</button><a class="plain" href="?tab={{ tab }}">Сбросить</a></form>
+<div class="columns cases"><section><div class="card history">
+{% for c in cases %}<a class="row {% if c == case %}selected{% endif %}" href="?{{ links }}&case={{ c.pk }}">
+<div class="identity"><i class="{% if c.status == 'DEGRADED' %}DEGRADED{% else %}DOWN{% endif %}"></i><div><b>{{ c.node.name|default:"Источник" }}</b><div class="muted">{{ c.subscription }}</div></div></div>
+<span class="badge {{ c.status }}">{{ c.status }}</span><div>{{ c.started|date:"d.m H:i" }}<div class="hint">{{ c.duration }}</div></div></a>
+{% empty %}<p class="empty muted">Инцидентов нет</p>{% endfor %}</div>
+<div class="split">{% if cases.has_previous %}<a class="btn" href="?{{ pages }}&page={{ cases.previous_page_number }}">← Назад</a>{% endif %}{% if cases.has_next %}<a class="btn" href="?{{ pages }}&page={{ cases.next_page_number }}">Далее →</a>{% endif %}</div></section>
+{% if case %}<section class="card pad history"><div class="split"><a class="name" href="/subscriptions/{{ case.subscription_id }}/">{{ case.subscription }}</a><small>{% if case.ended %}Завершён{% else %}Активен{% endif %}</small></div>
+{% if case.node %}<h2><a href="/nodes/{{ case.node_id }}/">{{ case.node.name }} ↗</a></h2>{% endif %}
+<p>{{ case.message }}</p><p class="muted">{{ case.started|date:"d.m.Y H:i:s" }} · {{ case.duration }}</p>
+{% for change in case.changes %}<div class="line"><span class="{{ change.status }}">{{ change.status }}</span><span class="muted">{{ change.at|slice:":19" }} UTC</span> {{ change.message }}</div>{% endfor %}
+{% if latest.attempts %}<h2>Последние попытки</h2>{% for a in latest.attempts %}<div class="attempt">#{{ a.number }} · {% if a.error %}{{ a.error }}{% else %}HTTP {{ a.status_code }} · {{ a.elapsed_ms }} мс{% endif %}</div>{% endfor %}{% endif %}
+{% if case.node %}{% include "recheck.html" with item=case.node %}{% else %}<form action="/subscriptions/{{ case.subscription_id }}/check/" method="post">{% csrf_token %}<button>Проверить подписку</button></form>{% endif %}</section>{% endif %}</div>

@@ -1,13 +1,16 @@
-<a class="back" href="/subscriptions/">← Подписки</a>
-<div class="heading"><div><h1>{{ sub.name }}</h1><span class="muted">Xray {{ sub.version }} · {{ sub.count }} запросов · каждые {{ sub.interval }} мин</span></div>
+<a href="/subscriptions/" class="back">← Подписки</a>
+<div class="heading"><div><div class="actions">{% include "star.html" with s=sub %}<h1>{{ sub.name }}</h1></div>
+<span class="muted">Xray {{ sub.version }} · каждые {{ sub.interval }} мин · </span>{% include "progress.html" with s=sub %}</div>
 <div class="actions"><a class="btn" href="/subscriptions/{{ sub.pk }}/edit/">Настройки</a>
-<form method="post" action="/subscriptions/{{ sub.pk }}/check/">{% csrf_token %}<button class="primary" {% if sub.owner or not sub.enabled %}disabled{% endif %}>{% if sub.owner %}Проверка…{% elif not sub.enabled %}Пауза{% else %}Проверить сейчас{% endif %}</button></form></div></div>
+<form action="/subscriptions/{{ sub.pk }}/check/" method="post">{% csrf_token %}<button class="primary" {% if sub.busy or not sub.enabled %}disabled{% endif %}>Проверить всё</button></form></div></div>
 {% if sub.stale %}<p class="notice error">{{ sub.load_error }}. Используется последний сохранённый список.</p>{% endif %}
-<h2>Конфигурации <small>{{ nodes|length }}</small></h2>
-<div class="card scroll"><table><thead><tr><th>№</th><th>Название</th><th>Статус</th><th>Успех</th><th>Медиана</th><th>Проверено</th></tr></thead>
-<tbody>{% for n in nodes %}{% with m=n.last.0 %}<tr>
-<td>{{ n.position }}</td><td><a class="name" href="/nodes/{{ n.pk }}/">{{ n.name }} ↗</a></td>
-<td><span class="badge {{ n.status }}"><i></i>{{ n.status }}</span></td>
-<td>{% if m.attempts %}{{ m.success }} / {{ m.attempts|length }}{% else %}—{% endif %}</td>
-<td>{% if m.latency != None %}{{ m.latency|floatformat:1 }} мс{% else %}—{% endif %}</td><td>{{ m.created|date:"d.m H:i:s"|default:"—" }}</td>
-</tr>{% endwith %}{% empty %}<tr><td colspan="6">{% if sub.updated %}В подписке нет конфигураций{% else %}Ожидание первой загрузки{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% include "filters.html" %}
+<form action="/subscriptions/{{ sub.pk }}/nodes/" method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+<div class="split"><h2>Конфигурации <small>{{ nodes|length }}</small></h2><button {% if sub.busy or not sub.enabled %}disabled{% endif %}>Проверить выбранные</button></div>
+<div class="card scroll"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Выбрать все"></th><th>№</th><th>Локация</th><th>Статус</th><th>Успех</th><th>Медиана</th><th>История</th><th>Проверено</th><th></th></tr></thead><tbody>
+{% for n in nodes %}{% with m=n.last.0 %}<tr><td><input type="checkbox" name="nodes" value="{{ n.pk }}" aria-label="{{ n.name }}"></td>
+<td>{{ n.position }}</td><td><a class="name" href="/nodes/{{ n.pk }}/">{{ n.name }}</a></td><td><span class="badge {{ n.status }}">{{ n.status }}</span></td>
+<td>{% if m.attempts %}{{ m.success }}/{{ m.attempts|length }}{% else %}—{% endif %}</td><td>{{ m.latency|floatformat:1|default:"—" }} мс</td>
+<td><div class="chart spark">{% for r in n.last reversed %}<div class="{{ r.status }}" style="height:{{ r.height }}%" title="{{ r.status }} · {{ r.latency|default_if_none:'—' }}"></div>{% endfor %}</div></td>
+<td>{{ m.created|date:"d.m H:i:s"|default:"—" }}</td><td><button class="plain" title="Проверить" name="single" value="{{ n.pk }}" {% if sub.busy or not sub.enabled %}disabled{% endif %}>↻</button></td></tr>{% endwith %}
+{% empty %}<tr><td colspan="9">Конфигураций не найдено</td></tr>{% endfor %}</tbody></table></div></form>

@@ -1,0 +1,2 @@
+<form method="post" action="/subscriptions/{{ item.subscription_id }}/nodes/">{% csrf_token %}
+<input type="hidden" name="next" value="{{ request.get_full_path }}"><button name="single" value="{{ item.pk }}" {% if not item.active or item.subscription.busy or not item.subscription.enabled %}disabled{% endif %}>↻ Проверить</button></form>
