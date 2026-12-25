@@ -1,8 +1,7 @@
 from collections import Counter
 
+from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import user_passes_test
-from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import (
@@ -20,6 +19,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.timezone import now
 from django.views.decorators.http import require_POST
 
+from .access import admin, authenticated
 from .events import send
 from .forms import ChannelForm, ProxyForm, SubscriptionForm
 from .incidents import close_cases
@@ -38,9 +38,6 @@ from .models import (
 from .stats import PERIODS, period_start, summary
 from .worker import enqueue, enqueue_nodes
 
-admin = user_passes_test(
-    lambda u: isinstance(u, User) and u.is_active and u.is_superuser
-)
 sections = {
     "subscriptions": (SubscriptionForm, "Подписки", "подписку"),
     "proxies": (ProxyForm, "Прокси", "прокси"),
@@ -61,10 +58,10 @@ def _live(request: HttpRequest, **context: object) -> HttpResponse:
 
 
 def sidebar(request: HttpRequest) -> dict[str, object]:
-    if not getattr(request.user, "is_superuser", False):
+    if not authenticated(request):
         return {}
     stars = (
-        Subscription.objects.filter(favorites=request.user.pk)
+        Subscription.objects.filter(favorite=True)
         .only("name", "stale", "enabled")
         .annotate(
             critical=Count(
@@ -77,6 +74,7 @@ def sidebar(request: HttpRequest) -> dict[str, object]:
         )
     )
     return dict(
+        admin_username=settings.ADMIN_USERNAME,
         stars=stars,
         star_ids={s.pk for s in stars},
         open_count=Incident.objects.filter(ended=None).count(),
@@ -184,12 +182,13 @@ def _back(request: HttpRequest, pk: int) -> HttpResponse:
 
 @admin
 @require_POST
+@transaction.atomic
 def favorite(request: HttpRequest, pk: int) -> HttpResponse:
-    s = get_object_or_404(Subscription, pk=pk)
-    if s.favorites.filter(pk=request.user.pk).exists():
-        s.favorites.remove(request.user.pk)
-    else:
-        s.favorites.add(request.user.pk)
+    sub = get_object_or_404(
+        Subscription.objects.select_for_update().only("favorite"), pk=pk
+    )
+    sub.favorite = not sub.favorite
+    sub.save(update_fields=["favorite"])
     return _back(request, pk)
 
 
@@ -238,7 +237,7 @@ def listing(request: HttpRequest, section: str = "subscriptions") -> HttpRespons
             )
         )
         if request.GET.get("stars"):
-            items = items.filter(favorites=request.user.pk)
+            items = items.filter(favorite=True)
         status = request.GET.get("status", "")
         if status in dict(statuses):
             items = items.filter(**{status + "__gt": 0})

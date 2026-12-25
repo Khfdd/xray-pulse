@@ -1,16 +1,22 @@
 import json
 
-from django.contrib.auth.models import User
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 
 from monitor.models import Channel, Cycle, Measurement, Proxy, Subscription
 from monitor.sync import sync_nodes
 from services.xray import XrayValidator
 
 
+@override_settings(ADMIN_USERNAME="operator", ADMIN_PASSWORD="test-pass")
 class PanelTests(TestCase):
+    def login(self, password: str = "test-pass") -> None:
+        response = self.client.post(
+            "/login/", {"username": "operator", "password": password}
+        )
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
     def test_header_pairs_and_optional_proxy(self) -> None:
-        self.client.force_login(self.admin)
+        self.login()
         proxy = Proxy.objects.create(
             name="Local", scheme="http", host="localhost", port=8080
         )
@@ -46,7 +52,7 @@ class PanelTests(TestCase):
         self.assertEqual(json.loads(s.headers), {})
 
     def test_channel_switch(self) -> None:
-        self.client.force_login(self.admin)
+        self.login()
         data = dict(
             name="Alerts",
             kind="telegram",
@@ -75,7 +81,7 @@ class PanelTests(TestCase):
         from monitor.worker import claim, run_cycle
         from services.xray import XrayValidator
 
-        self.client.force_login(self.admin)
+        self.login()
         s = Subscription.objects.create(
             name="demo",
             url="https://example.org",
@@ -104,21 +110,33 @@ class PanelTests(TestCase):
         assert next_cycle is not None
         self.assertEqual(next_cycle.subscription.name, "edited")
 
-    def setUp(self) -> None:
-        self.admin = User.objects.create_superuser(
-            "admin", email="admin@example.org", password=None
-        )
-
     def test_access(self) -> None:
         self.assertEqual(self.client.get("/").status_code, 302)
-        self.client.force_login(User.objects.create_user("reader"))
-        self.assertIn(self.client.get("/").status_code, [302, 403])
+        self.client.post("/login/", {"username": "admin", "password": "test-pass"})
+        self.assertEqual(self.client.get("/").status_code, 302)
+        self.login()
+        self.assertContains(self.client.get("/"), "operator")
         client = Client(enforce_csrf_checks=True)
-        client.force_login(self.admin)
+        client.cookies = self.client.cookies
         self.assertEqual(client.post("/proxies/new/").status_code, 403)
+        self.client.post("/logout/")
+        self.assertEqual(self.client.get("/").status_code, 302)
+
+    def test_password_change(self) -> None:
+        s = Subscription.objects.create(name="Pinned", url="https://example.org")
+        self.login()
+        self.client.post(f"/subscriptions/{s.pk}/favorite/")
+        with self.settings(ADMIN_PASSWORD="new-password"):
+            self.assertEqual(self.client.get("/").status_code, 302)
+            self.client.post(
+                "/login/", {"username": "operator", "password": "test-pass"}
+            )
+            self.assertEqual(self.client.get("/").status_code, 302)
+            self.login("new-password")
+            self.assertContains(self.client.get("/"), "Pinned")
 
     def test_proxy_and_order(self) -> None:
-        self.client.force_login(self.admin)
+        self.login()
         data = dict(
             name="Test",
             scheme="socks5",

@@ -27,7 +27,7 @@
 <a href="/proxies/" title="Прокси" class="{% if section == 'proxies' %}selected{% endif %}"><svg><use href="#route"/></svg><span>Прокси</span></a>
 </nav>
 <nav id="stars" hx-get="/sidebar/" hx-trigger="every 10s">{% include "stars.html" %}</nav>
-<form action="/logout/" method="post">{% csrf_token %}<span>{{ user.username }}</span><button class="plain" title="Выйти">↪ <span>Выйти</span></button></form>
+<form action="/logout/" method="post">{% csrf_token %}<span>{{ admin_username }}</span><button class="plain" title="Выйти">↪ <span>Выйти</span></button></form>
 </aside>{% endif %}
 <main class="wrap">
 {% for message in messages %}<p role="status" class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}

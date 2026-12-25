@@ -1,15 +1,10 @@
-from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
-from monitor import api, views
-from monitor.forms import LoginForm
+from monitor import access, api, views
 
 urlpatterns = [
-    path(
-        "login/",
-        LoginView.as_view(template_name="login.html", authentication_form=LoginForm),
-    ),
-    path("logout/", LogoutView.as_view()),
+    path("login/", access.login),
+    path("logout/", access.logout),
     path("", views.home),
     path("sidebar/", views.refresh_sidebar),
     path("api/v1/check", api.check),

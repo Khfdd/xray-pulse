@@ -3,7 +3,6 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.timezone import now
@@ -106,7 +105,7 @@ class Subscription(Named):
     enabled = models.BooleanField("Мониторинг включён", default=True)
     due = models.DateTimeField(default=now, db_index=True)
     selected = models.JSONField(default=list)
-    favorites = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True)
+    favorite = models.BooleanField(default=False)
     lease = models.DateTimeField(null=True)
     owner = models.UUIDField(null=True)
     stale = models.BooleanField(default=False)

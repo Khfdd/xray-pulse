@@ -2,7 +2,6 @@
 
 import django.db.models.deletion
 import django.utils.timezone
-from django.conf import settings
 from django.db import migrations, models
 
 import monitor.fields
@@ -11,7 +10,6 @@ import monitor.fields
 class Migration(migrations.Migration):
     dependencies = [
         ("monitor", "0002_optional_proxy"),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
@@ -137,11 +135,6 @@ class Migration(migrations.Migration):
             model_name="node",
             name="since",
             field=models.DateTimeField(null=True),
-        ),
-        migrations.AddField(
-            model_name="subscription",
-            name="favorites",
-            field=models.ManyToManyField(blank=True, to=settings.AUTH_USER_MODEL),
         ),
         migrations.AddField(
             model_name="subscription",

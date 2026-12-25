@@ -4,10 +4,10 @@ from itertools import zip_longest
 from typing import cast
 
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.models import User
+from django.conf import settings
 from django.core.validators import URLValidator
 from django.http import QueryDict
+from django.utils.crypto import constant_time_compare
 
 from services.notifications import FIELDS, render
 from services.xray import XrayValidator
@@ -17,11 +17,34 @@ from .models import Channel, Proxy, Subscription
 http_url = URLValidator(schemes=["http", "https"])
 
 
-class LoginForm(AuthenticationForm):
-    def confirm_login_allowed(self, user: User) -> None:
-        super().confirm_login_allowed(user)
-        if not user.is_superuser:
-            raise forms.ValidationError("Доступ только для администратора")
+class LoginForm(forms.Form):
+    username = forms.CharField(
+        label="Логин",
+        strip=False,
+        widget=forms.TextInput(attrs={"autocomplete": "username", "autofocus": True}),
+    )
+    password = forms.CharField(
+        label="Пароль",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+    def clean(self) -> dict[str, object]:
+        data = super().clean()
+        username_ok = constant_time_compare(
+            data.get("username", ""), settings.ADMIN_USERNAME
+        )
+        password_ok = constant_time_compare(
+            data.get("password", ""), settings.ADMIN_PASSWORD
+        )
+        if not (
+            settings.ADMIN_USERNAME
+            and settings.ADMIN_PASSWORD
+            and username_ok
+            and password_ok
+        ):
+            raise forms.ValidationError("Неверный логин или пароль")
+        return data
 
 
 class SecretForm(forms.ModelForm):

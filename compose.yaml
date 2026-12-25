@@ -3,7 +3,7 @@ x-app: &app
   image: xray-monitor:local
   build: .
   restart: "no"
-  environment:
+  environment: &app-env
     SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     PARALLELISM: ${PARALLELISM:-4}
@@ -27,6 +27,10 @@ services:
       retries: 20
   web:
     <<: *app
+    environment:
+      <<: *app-env
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
     depends_on:
       db: {condition: service_healthy}
     ports:
