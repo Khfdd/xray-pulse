@@ -14,6 +14,7 @@ x-app: &app
     API_WAIT_SECONDS: ${API_WAIT_SECONDS:-120}
 services:
   db:
+    container_name: xray-pulse-db
     image: postgres:17-alpine
     restart: "no"
     environment:
@@ -27,6 +28,7 @@ services:
       retries: 20
   web:
     <<: *app
+    container_name: xray-pulse-web
     environment:
       <<: *app-env
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
@@ -43,6 +45,7 @@ services:
       retries: 10
   worker:
     <<: *app
+    container_name: xray-pulse-worker
     depends_on:
       web: {condition: service_healthy}
     command: ["python","manage.py","worker"]
