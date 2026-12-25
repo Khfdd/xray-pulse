@@ -3,23 +3,25 @@ from collections import Counter, defaultdict, deque
 
 from django.db import transaction
 
-from .models import Node
+from services.subscription import Config
+
+from .models import Node, Subscription
 
 
-def _key(config):
+def _key(config: Config) -> str:
     return json.dumps(
         {k: v for k, v in config.items() if k != "remarks"}, sort_keys=True
     )
 
 
-def _name(config):
+def _name(config: Config) -> str:
     value = config.get("remarks")
     return value if isinstance(value, str) else ""
 
 
 @transaction.atomic
-def sync_nodes(subscription, configs):
-    by_config = defaultdict(deque)
+def sync_nodes(subscription: Subscription, configs: list[Config]) -> list[Node]:
+    by_config: defaultdict[str, deque[Node]] = defaultdict(deque)
     for node in subscription.nodes.select_for_update().filter(active=True):
         by_config[_key(node.config)].append(node)
     matches = []
@@ -27,7 +29,7 @@ def sync_nodes(subscription, configs):
         candidates = by_config[_key(config)]
         matches.append(candidates.popleft() if candidates else None)
 
-    remaining = defaultdict(list)
+    remaining: defaultdict[str, list[Node]] = defaultdict(list)
     for group in by_config.values():
         for node in group:
             remaining[_name(node.config)].append(node)

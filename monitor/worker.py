@@ -1,26 +1,36 @@
 import json
 import uuid
+from collections.abc import Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import timedelta
 from statistics import median
+from typing import NotRequired, TypedDict
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils.timezone import now
 
 from services.subscription import load
-from services.xray import ValidationError, XrayValidator
+from services.xray import Attempt, ValidationError, XrayValidator
 
 from .events import event
-from .models import Cycle, Measurement, Subscription
+from .models import Cycle, Measurement, Node, Subscription
 from .sync import sync_nodes
 
 pool = ThreadPoolExecutor(max_workers=settings.PARALLELISM)
 LEASE = timedelta(minutes=3)
 
 
-def classify(samples, threshold):
+class ProbeResult(TypedDict):
+    status: str
+    message: str
+    attempts: NotRequired[list[Attempt]]
+    success: NotRequired[int]
+    latency: NotRequired[float | None]
+
+
+def classify(samples: Sequence[float | None], threshold: float) -> str:
     if not samples:
         return "ERROR"
     ok = [s for s in samples if s is not None]
@@ -29,18 +39,18 @@ def classify(samples, threshold):
     return "DEGRADED" if len(ok) != len(samples) or median(ok) > threshold else "UP"
 
 
-def _available():
+def _available() -> QuerySet[Subscription]:
     return Subscription.objects.filter(
         Q(lease=None) | Q(lease__lte=now()), enabled=True
     )
 
 
-def enqueue(subscription):
+def enqueue(subscription: Subscription) -> bool:
     return bool(_available().filter(pk=subscription.pk).update(due=now()))
 
 
 @transaction.atomic
-def claim():
+def claim() -> Cycle | None:
     s = (
         _available()
         .select_for_update(skip_locked=True)
@@ -56,14 +66,15 @@ def claim():
     return Cycle.objects.create(subscription=s)
 
 
-def _owned(s):
+def _owned(s: Subscription) -> QuerySet[Subscription]:
     return Subscription.objects.filter(pk=s.pk, owner=s.owner, enabled=True, due=s.due)
 
 
-def _refresh(s):
+def _refresh(s: Subscription) -> list[Node]:
+    configs = None
     try:
         configs = load(
-            s.url, json.loads(s.headers or "{}"), s.proxy.url if s.proxy_id else None
+            s.url, json.loads(s.headers or "{}"), s.proxy.url if s.proxy else None
         )
         error = ""
     except Exception as exc:
@@ -71,7 +82,7 @@ def _refresh(s):
     with transaction.atomic():
         if not _owned(s).select_for_update().first():
             return []
-        if error:
+        if configs is None:
             nodes = list(s.nodes.filter(active=True))
         else:
             nodes = sync_nodes(s, configs)
@@ -81,7 +92,7 @@ def _refresh(s):
         return nodes
 
 
-def _probe(s, node):
+def _probe(s: Subscription, node: Node) -> ProbeResult:
     try:
         attempts = XrayValidator().check_connection(
             s.version, s.test_url, node.config, s.count, s.timeout
@@ -111,7 +122,7 @@ def _probe(s, node):
 
 
 @transaction.atomic
-def _save(cycle, node, data):
+def _save(cycle: Cycle, node: Node, data: ProbeResult) -> None:
     s = cycle.subscription
     if not _owned(s).select_for_update().first():
         return
@@ -123,7 +134,7 @@ def _save(cycle, node, data):
         node.save(update_fields=["status"])
 
 
-def run_cycle(cycle):
+def run_cycle(cycle: Cycle) -> None:
     s = cycle.subscription
     nodes = iter(_refresh(s))
     running = {}

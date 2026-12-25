@@ -1,9 +1,12 @@
 import json
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.timezone import now
+
+from services.subscription import Config
 
 from .fields import Secret
 
@@ -15,7 +18,7 @@ class Named(models.Model):
         abstract = True
         ordering = ["id"]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
@@ -31,7 +34,7 @@ class Proxy(Named):
     password = Secret("Пароль", blank=True)
 
     @property
-    def url(self):
+    def url(self) -> str:
         auth = (
             f"{quote(self.username, safe='')}:{quote(self.password, safe='')}@"
             if self.username
@@ -62,6 +65,12 @@ class Channel(Named):
 
 
 class Subscription(Named):
+    if TYPE_CHECKING:
+        nodes: models.Manager["Node"]
+        current: list["Node"]
+        summary: list[tuple[str, int]]
+        up: int
+
     url = Secret("URL подписки")
     headers = Secret("HTTP-заголовки (JSON)", default="{}", blank=True)
     proxy = models.ForeignKey(
@@ -102,6 +111,9 @@ class Subscription(Named):
 
 
 class Node(models.Model):
+    if TYPE_CHECKING:
+        measurements: models.Manager["Measurement"]
+
     subscription = models.ForeignKey(
         Subscription, on_delete=models.CASCADE, related_name="nodes"
     )
@@ -112,7 +124,7 @@ class Node(models.Model):
     status = models.CharField(max_length=10, default="PENDING")
 
     @property
-    def config(self):
+    def config(self) -> Config:
         return json.loads(self.raw)
 
     class Meta:
@@ -126,6 +138,7 @@ class Cycle(models.Model):
 
 
 class Measurement(models.Model):
+    height: int
     node = models.ForeignKey(
         Node, on_delete=models.CASCADE, related_name="measurements"
     )

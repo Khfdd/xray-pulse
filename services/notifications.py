@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from string import Formatter
 
 import requests
@@ -21,7 +22,7 @@ class TemporaryFailure(Exception):
     pass
 
 
-def render(template, values):
+def render(template: str, values: Mapping[str, object]) -> str:
     for _, field, spec, conversion in Formatter().parse(template):
         if field is not None and (field not in FIELDS or spec or conversion):
             raise ValueError("Недопустимое поле шаблона")
@@ -29,15 +30,23 @@ def render(template, values):
 
 
 class BaseNotifier(ABC):
-    def __init__(self, target, chat_id=""):
+    def __init__(self, target: str, chat_id: str = "") -> None:
         self.target = target
         self.chat_id = chat_id
 
     @abstractmethod
-    def send(self, proxy, type, msg, name, template, context):
+    def send(
+        self,
+        proxy: str | None,
+        type: str,
+        msg: str,
+        name: str,
+        template: str,
+        context: Mapping[str, object],
+    ) -> None:
         pass
 
-    def _post(self, proxy, url, payload):
+    def _post(self, proxy: str | None, url: str, payload: Mapping[str, object]) -> None:
         try:
             with (
                 session(proxy) as client,
@@ -55,7 +64,15 @@ class BaseNotifier(ABC):
 
 
 class Telegram(BaseNotifier):
-    def send(self, proxy, type, msg, name, template, context):
+    def send(
+        self,
+        proxy: str | None,
+        type: str,
+        msg: str,
+        name: str,
+        template: str,
+        context: Mapping[str, object],
+    ) -> None:
         text = render(template, dict(context, status=type, message=msg, name=name))
         self._post(
             proxy,
@@ -65,6 +82,14 @@ class Telegram(BaseNotifier):
 
 
 class Webhook(BaseNotifier):
-    def send(self, proxy, type, msg, name, template, context):
+    def send(
+        self,
+        proxy: str | None,
+        type: str,
+        msg: str,
+        name: str,
+        template: str,
+        context: Mapping[str, object],
+    ) -> None:
         values = dict(context, status=type, message=msg, name=name)
         self._post(proxy, self.target, {**values, "text": render(template, values)})

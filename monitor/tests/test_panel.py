@@ -9,7 +9,7 @@ from services.xray import XrayValidator
 
 
 class PanelTests(TestCase):
-    def test_header_pairs_and_optional_proxy(self):
+    def test_header_pairs_and_optional_proxy(self) -> None:
         self.client.force_login(self.admin)
         proxy = Proxy.objects.create(
             name="Local", scheme="http", host="localhost", port=8080
@@ -45,7 +45,7 @@ class PanelTests(TestCase):
         self.assertIsNone(s.proxy)
         self.assertEqual(json.loads(s.headers), {})
 
-    def test_channel_switch(self):
+    def test_channel_switch(self) -> None:
         self.client.force_login(self.admin)
         data = dict(
             name="Alerts",
@@ -69,7 +69,7 @@ class PanelTests(TestCase):
             (channel.target, channel.chat_id), ("https://example.com/hook", "")
         )
 
-    def test_edit_while_running(self):
+    def test_edit_while_running(self) -> None:
         from unittest.mock import patch
 
         from monitor.worker import claim, run_cycle
@@ -82,6 +82,7 @@ class PanelTests(TestCase):
             version=XrayValidator().get_versions()[0],
         )
         first = claim()
+        assert first is not None
         data = dict(
             name="edited",
             url=s.url,
@@ -99,12 +100,16 @@ class PanelTests(TestCase):
         self.assertIsNone(claim())
         with patch("monitor.worker.load", return_value=[]):
             run_cycle(first)
-        self.assertEqual(claim().subscription.name, "edited")
+        next_cycle = claim()
+        assert next_cycle is not None
+        self.assertEqual(next_cycle.subscription.name, "edited")
 
-    def setUp(self):
-        self.admin = User.objects.create_superuser("admin")
+    def setUp(self) -> None:
+        self.admin = User.objects.create_superuser(
+            "admin", email="admin@example.org", password=None
+        )
 
-    def test_access(self):
+    def test_access(self) -> None:
         self.assertEqual(self.client.get("/").status_code, 302)
         self.client.force_login(User.objects.create_user("reader"))
         self.assertIn(self.client.get("/").status_code, [302, 403])
@@ -112,7 +117,7 @@ class PanelTests(TestCase):
         client.force_login(self.admin)
         self.assertEqual(client.post("/proxies/new/").status_code, 403)
 
-    def test_proxy_and_order(self):
+    def test_proxy_and_order(self) -> None:
         self.client.force_login(self.admin)
         data = dict(
             name="Test",

@@ -3,13 +3,22 @@ import socket
 import subprocess
 import tempfile
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
+from typing import TypedDict
 
 import requests
 
-from .subscription import session
+from .subscription import Config, session
+
+
+class Attempt(TypedDict):
+    number: int
+    elapsed_ms: float | None
+    status_code: int | None
+    error: str
 
 
 class ValidationError(ValueError):
@@ -17,14 +26,14 @@ class ValidationError(ValueError):
 
 
 @lru_cache
-def _version(path, modified):
+def _version(path: Path, modified: int) -> str:
     return subprocess.check_output([path, "version"], timeout=5, text=True).split()[1]
 
 
 BIN_DIR = Path(__file__).resolve().parents[1] / "xray-bins"
 
 
-def _cores():
+def _cores() -> dict[str, Path]:
     candidates = sorted(BIN_DIR.glob("*/xray"))
     result = {}
     for path in candidates:
@@ -36,7 +45,7 @@ def _cores():
 
 
 @contextmanager
-def _command(version, config):
+def _command(version: str, config: Config) -> Generator[list[str | Path], None, None]:
     if not isinstance(config, dict):
         raise ValidationError("Нужен один объект JSON")
     binary = _cores().get(version)
@@ -49,7 +58,7 @@ def _command(version, config):
 
 
 @contextmanager
-def _running(version, config):
+def _running(version: str, config: Config) -> Generator[str, None, None]:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -59,8 +68,9 @@ def _running(version, config):
         "protocol": "socks",
         "settings": {"auth": "noauth"},
     }
-    for old in config.get("inbounds") or []:
-        if old.get("protocol") == "socks":
+    inbounds = config.get("inbounds")
+    for old in inbounds if isinstance(inbounds, list) else []:
+        if isinstance(old, dict) and old.get("protocol") == "socks":
             inbound.update({key: old[key] for key in ("tag", "sniffing") if key in old})
             break
     with _command(version, {**config, "inbounds": [inbound]}) as command:
@@ -87,7 +97,7 @@ def _running(version, config):
                 proc.wait()
 
 
-def _attempt(proxy, url, timeout, number):
+def _attempt(proxy: str, url: str, timeout: float, number: int) -> Attempt:
     start = time.monotonic()
     code = None
     error = ""
@@ -113,17 +123,24 @@ def _attempt(proxy, url, timeout, number):
 
 
 class XrayValidator:
-    def get_versions(self):
+    def get_versions(self) -> list[str]:
         return list(_cores())
 
-    def validate_config(self, version, config):
+    def validate_config(self, version: str, config: Config) -> None:
         with _command(version, config) as command:
             if subprocess.run(
                 [*command, "-test"], timeout=15, capture_output=True, check=False
             ).returncode:
                 raise ValidationError("Xray отклонил конфигурацию")
 
-    def check_connection(self, version, url, config, count=5, timeout=10):
+    def check_connection(
+        self,
+        version: str,
+        url: str,
+        config: Config,
+        count: int = 5,
+        timeout: float = 10,
+    ) -> list[Attempt]:
         self.validate_config(version, config)
         with _running(version, config) as proxy:
             return [_attempt(proxy, url, timeout, n + 1) for n in range(count)]

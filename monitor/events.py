@@ -1,15 +1,34 @@
 from datetime import timedelta
+from typing import NotRequired, TypedDict
 
 from django.db import transaction
 from django.utils.timezone import now
 
 from services.notifications import Telegram, TemporaryFailure, Webhook
 
-from .models import Delivery
+from .models import Channel, Delivery, Measurement, Node, Subscription
 
 
-def event(subscription, status, message, node=None, measurement=None):
-    context = {
+class EventContext(TypedDict):
+    node_id: NotRequired[int]
+    status: str
+    message: str
+    subscription: str
+    name: str
+    position: int | str
+    latency: float | str
+    success: int
+    total: int
+
+
+def event(
+    subscription: Subscription,
+    status: str,
+    message: str,
+    node: Node | None = None,
+    measurement: Measurement | None = None,
+) -> None:
+    context: EventContext = {
         "node_id": node.pk if node else 0,
         "status": status,
         "message": message,
@@ -35,10 +54,10 @@ def event(subscription, status, message, node=None, measurement=None):
     )
 
 
-def send(channel, context):
+def send(channel: Channel, context: EventContext) -> None:
     cls = Telegram if channel.kind == "telegram" else Webhook
     cls(channel.target, channel.chat_id).send(
-        channel.proxy.url if channel.proxy_id else None,
+        channel.proxy.url if channel.proxy else None,
         context["status"],
         context["message"],
         context["name"],
@@ -47,7 +66,7 @@ def send(channel, context):
     )
 
 
-def deliver_pending():
+def deliver_pending() -> None:
     delays = [1, 5, 15]
     for _ in range(25):
         with transaction.atomic():

@@ -3,13 +3,14 @@ from django.test import TestCase
 
 from monitor.models import Subscription
 from monitor.sync import sync_nodes
+from services.subscription import Config
 
 
 class SyncTests(TestCase):
-    def test_duplicates_and_renames(self):
+    def test_duplicates_and_renames(self) -> None:
         s = Subscription.objects.create(name="test", url="https://example.org/secret")
-        a = dict(remarks="🇩🇪", id=1)
-        b = dict(remarks="🇩🇪", id=2)
+        a: Config = dict(remarks="🇩🇪", id=1)
+        b: Config = dict(remarks="🇩🇪", id=2)
         first, second, third = sync_nodes(s, [a, b, a])
         self.assertNotEqual(first.pk, third.pk)
         self.assertEqual(sync_nodes(s, [b, a, a]), [second, first, third])

@@ -1,10 +1,13 @@
 import json
 import re
 from itertools import zip_longest
+from typing import cast
 
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.models import User
 from django.core.validators import URLValidator
+from django.http import QueryDict
 
 from services.notifications import FIELDS, render
 from services.xray import XrayValidator
@@ -15,7 +18,7 @@ http_url = URLValidator(schemes=["http", "https"])
 
 
 class LoginForm(AuthenticationForm):
-    def confirm_login_allowed(self, user):
+    def confirm_login_allowed(self, user: User) -> None:
         super().confirm_login_allowed(user)
         if not user.is_superuser:
             raise forms.ValidationError("Доступ только для администратора")
@@ -24,8 +27,10 @@ class LoginForm(AuthenticationForm):
 class SecretForm(forms.ModelForm):
     secrets = ()
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self, data: QueryDict | None = None, *, instance: Proxy | None = None
+    ) -> None:
+        super().__init__(data, instance=instance)
         for field in self.secrets:
             item = self.fields[field]
             item.widget = forms.PasswordInput(attrs={"autocomplete": "new-password"})
@@ -33,7 +38,7 @@ class SecretForm(forms.ModelForm):
                 item.required = False
                 item.widget.attrs["placeholder"] = "Оставьте пустым, чтобы сохранить"
 
-    def clean(self):
+    def clean(self) -> dict[str, object]:
         data = super().clean()
         if self.instance.pk:
             for key in self.secrets:
@@ -49,7 +54,7 @@ class ProxyForm(SecretForm):
         model = Proxy
         fields = ["name", "scheme", "host", "port", "username", "password"]
 
-    def clean_host(self):
+    def clean_host(self) -> str:
         host = self.cleaned_data["host"].strip("[]")
         if not host or any(c in host for c in "/@?# "):
             raise forms.ValidationError("Укажите IP или домен без протокола и порта")
@@ -84,10 +89,13 @@ class ChannelForm(forms.ModelForm):
         help_texts = {"template": " · ".join("{" + f + "}" for f in FIELDS)}
         widgets = {"template": forms.Textarea(attrs={"rows": 4})}
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["proxy"].empty_label = "Не использовать"
-        self.fields["kind"].empty_label = None
+    def __init__(
+        self, data: QueryDict | None = None, *, instance: Channel | None = None
+    ) -> None:
+        super().__init__(data, instance=instance)
+        cast(
+            forms.ModelChoiceField, self.fields["proxy"]
+        ).empty_label = "Не использовать"
         self.fields["kind"].initial = "telegram"
         if self.instance.pk:
             if self.instance.kind == "webhook":
@@ -106,7 +114,7 @@ class ChannelForm(forms.ModelForm):
                 kind == "webhook"
             )
 
-    def clean_template(self):
+    def clean_template(self) -> str:
         template = self.cleaned_data["template"]
         try:
             render(template, dict.fromkeys(FIELDS, ""))
@@ -114,7 +122,7 @@ class ChannelForm(forms.ModelForm):
             raise forms.ValidationError("Проверьте поля и фигурные скобки шаблона")
         return template
 
-    def clean(self):
+    def clean(self) -> dict[str, object]:
         data = super().clean()
         if data.get("kind") == "telegram":
             if token := data.get("bot_token"):
@@ -164,14 +172,18 @@ class SubscriptionForm(forms.ModelForm):
         }
         widgets = {"channels": forms.CheckboxSelectMultiple}
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["proxy"].empty_label = "Не использовать"
-        if self.is_bound:
+    def __init__(
+        self, data: QueryDict | None = None, *, instance: Subscription | None = None
+    ) -> None:
+        super().__init__(data, instance=instance)
+        cast(
+            forms.ModelChoiceField, self.fields["proxy"]
+        ).empty_label = "Не использовать"
+        if data is not None:
             self.header_rows = list(
                 zip_longest(
-                    self.data.getlist("header_name"),
-                    self.data.getlist("header_value"),
+                    data.getlist("header_name"),
+                    data.getlist("header_value"),
                     fillvalue="",
                 )
             )
@@ -180,18 +192,20 @@ class SubscriptionForm(forms.ModelForm):
         if not self.header_rows:
             self.header_rows = [("", "")]
         versions = XrayValidator().get_versions()
-        self.fields["version"].choices = [(v, v) for v in versions]
+        cast(forms.ChoiceField, self.fields["version"]).choices = [
+            (v, v) for v in versions
+        ]
         if not versions:
             self.fields[
                 "version"
             ].help_text = "Ядро не найдено. Поместите файл в xray-bins/<версия>/xray и пересоберите образ."
 
-    def clean_test_url(self):
+    def clean_test_url(self) -> str:
         url = self.cleaned_data["test_url"]
         http_url(url)
         return url
 
-    def clean_headers(self):
+    def clean_headers(self) -> str:
         headers = {}
         seen = set()
         for i, (raw_name, raw_value) in enumerate(self.header_rows, 1):

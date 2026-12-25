@@ -2,18 +2,30 @@ from collections import Counter
 
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test
+from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import Func, IntegerField, Prefetch, ProtectedError, Sum
+from django.db.models import (
+    Func,
+    IntegerField,
+    Model,
+    Prefetch,
+    ProtectedError,
+    QuerySet,
+    Sum,
+)
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.timezone import now
 from django.views.decorators.http import require_POST
 
 from .events import send
 from .forms import ChannelForm, ProxyForm, SubscriptionForm
-from .models import Channel, Delivery, Measurement, Node, Subscription
+from .models import Channel, Delivery, Measurement, Node, Proxy, Subscription
 from .worker import enqueue
 
-admin = user_passes_test(lambda u: u.is_active and u.is_superuser)
+admin = user_passes_test(
+    lambda u: isinstance(u, User) and u.is_active and u.is_superuser
+)
 sections = {
     "subscriptions": (SubscriptionForm, "Подписки", "подписку"),
     "proxies": (ProxyForm, "Прокси", "прокси"),
@@ -27,22 +39,21 @@ statuses = [
 ]
 
 
-def _live(request, **context):
+def _live(request: HttpRequest, **context: object) -> HttpResponse:
     template = "content.html" if request.headers.get("HX-Request") else "page.html"
     return render(request, template, context)
 
 
 @admin
-def listing(request, section="subscriptions"):
-    form, title, noun = sections[section]
+def listing(request: HttpRequest, section: str = "subscriptions") -> HttpResponse:
+    _, title, noun = sections[section]
     home = request.path == "/"
-    items = form.Meta.model.objects.all()
     metrics = []
     logs = []
     total = 0
     if section == "subscriptions":
         items = list(
-            items.prefetch_related(
+            Subscription.objects.prefetch_related(
                 Prefetch(
                     "nodes",
                     queryset=Node.objects.filter(active=True).only(
@@ -63,9 +74,11 @@ def listing(request, section="subscriptions"):
                 all_counts.update(counts)
         total = all_counts.total()
         metrics = [(status, label, all_counts[status]) for status, label in statuses]
-    if section == "channels":
-        items = items.select_related("proxy")
+    elif section == "channels":
+        items = Channel.objects.select_related("proxy")
         logs = Delivery.objects.select_related("channel").order_by("-pk")[:30]
+    else:
+        items = Proxy.objects.all()
     return _live(
         request,
         section=section,
@@ -79,16 +92,25 @@ def listing(request, section="subscriptions"):
     )
 
 
+def _for_edit[T: Model](items: QuerySet[T], pk: int | None) -> T | None:
+    return (
+        get_object_or_404(items.select_for_update(), pk=pk) if pk is not None else None
+    )
+
+
 @admin
 @transaction.atomic
-def edit(request, section, pk=None):
+def edit(request: HttpRequest, section: str, pk: int | None = None) -> HttpResponse:
     factory, title, noun = sections[section]
-    item = (
-        get_object_or_404(factory.Meta.model.objects.select_for_update(), pk=pk)
-        if pk
-        else None
-    )
-    form = factory(request.POST if request.method == "POST" else None, instance=item)
+    data = request.POST if request.method == "POST" else None
+    if factory is SubscriptionForm:
+        form = SubscriptionForm(
+            data, instance=_for_edit(Subscription.objects.all(), pk)
+        )
+    elif factory is ChannelForm:
+        form = ChannelForm(data, instance=_for_edit(Channel.objects.all(), pk))
+    else:
+        form = ProxyForm(data, instance=_for_edit(Proxy.objects.all(), pk))
     if form.is_valid():
         if section == "subscriptions":
             form.instance.due = now()
@@ -100,12 +122,18 @@ def edit(request, section, pk=None):
     return render(
         request,
         "edit.html",
-        dict(form=form, section=section, noun=noun, item=item, title=title),
+        dict(
+            form=form,
+            section=section,
+            noun=noun,
+            item=form.instance if pk else None,
+            title=title,
+        ),
     )
 
 
 @admin
-def delete(request, section, pk):
+def delete(request: HttpRequest, section: str, pk: int) -> HttpResponse:
     item = get_object_or_404(sections[section][0].Meta.model, pk=pk)
     if request.method == "POST":
         try:
@@ -120,7 +148,7 @@ def delete(request, section, pk):
 
 
 @admin
-def subscription(request, pk):
+def subscription(request: HttpRequest, pk: int) -> HttpResponse:
     sub = get_object_or_404(Subscription, pk=pk)
     nodes = (
         sub.nodes.filter(active=True)
@@ -135,7 +163,7 @@ def subscription(request, pk):
 
 
 @admin
-def node(request, pk):
+def node(request: HttpRequest, pk: int) -> HttpResponse:
     item = get_object_or_404(Node.objects.select_related("subscription"), pk=pk)
     history = item.measurements.all()
     sums = history.aggregate(
@@ -163,7 +191,7 @@ def node(request, pk):
 
 @admin
 @require_POST
-def check(request, pk):
+def check(request: HttpRequest, pk: int) -> HttpResponse:
     item = get_object_or_404(Subscription, pk=pk)
     if enqueue(item):
         messages.success(request, "Проверка добавлена в очередь")
@@ -174,7 +202,7 @@ def check(request, pk):
 
 @admin
 @require_POST
-def test_channel(request, pk):
+def test_channel(request: HttpRequest, pk: int) -> HttpResponse:
     item = get_object_or_404(Channel, pk=pk)
     try:
         send(

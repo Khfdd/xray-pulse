@@ -1,12 +1,14 @@
+from django.apps.registry import Apps
 from django.db import migrations
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
-def preserve_direct(apps, schema_editor):
+def preserve_direct(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     subscription = apps.get_model("monitor", "Subscription")
     subscription.objects.filter(use_proxy=False, proxy__isnull=False).update(proxy=None)
 
 
-def restore_switch(apps, schema_editor):
+def restore_switch(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     subscription = apps.get_model("monitor", "Subscription")
     subscription.objects.filter(proxy__isnull=False).update(use_proxy=True)
 

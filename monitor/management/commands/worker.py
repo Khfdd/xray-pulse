@@ -1,4 +1,5 @@
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
@@ -12,7 +13,7 @@ from monitor.models import Cycle, Delivery, Node
 from monitor.worker import claim, run_cycle
 
 
-def execute(fn, *args):
+def execute[*Args](fn: Callable[[*Args], None], *args: *Args) -> None:
     try:
         fn(*args)
     finally:
@@ -20,7 +21,7 @@ def execute(fn, *args):
 
 
 class Command(BaseCommand):
-    def handle(self, **options):
+    def handle(self, *args: object, **options: object) -> None:
         cleanup = now()
         jobs = set()
         delivery = None
