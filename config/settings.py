@@ -3,7 +3,11 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ["SECRET_KEY"]
-ALLOWED_HOSTS = [*os.getenv("ALLOWED_HOSTS", "*").split(","), "127.0.0.1"]
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+if domain := os.getenv("DOMAIN"):
+    ALLOWED_HOSTS.append(domain)
+SESSION_COOKIE_SECURE = os.getenv("SECURE_COOKIES", "true").lower() != "false"
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
