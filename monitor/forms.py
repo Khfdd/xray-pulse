@@ -2,7 +2,7 @@ import json
 import re
 from itertools import zip_longest
 from typing import cast
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from django import forms
 from django.conf import settings
@@ -150,11 +150,15 @@ class ChannelForm(forms.ModelForm):
             )
 
     def clean_api_url(self) -> str:
-        url = self.cleaned_data["api_url"].rstrip("/")
+        url = self.cleaned_data["api_url"]
         if not url:
             return ""
         try:
             parts = urlsplit(url)
+            if re.search(
+                r"/(?:(?:bot)?\d+:|sendMessage(?:/|$))", unquote(parts.path), re.I
+            ):
+                raise forms.ValidationError("Укажите базовый URL без токена и метода")
             host = parts.hostname
             if (
                 not host
@@ -172,7 +176,7 @@ class ChannelForm(forms.ModelForm):
             raise forms.ValidationError(
                 "Укажите базовый HTTP(S) URL без авторизации, параметров и фрагмента"
             )
-        return url
+        return url.rstrip("/")
 
     def clean_template(self) -> str:
         template = self.cleaned_data["template"]

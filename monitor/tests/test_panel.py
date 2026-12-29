@@ -81,6 +81,30 @@ class PanelTests(TestCase):
         channel.refresh_from_db()
         self.assertEqual(channel.api_url, "http://telegram-api:8081/tg")
 
+    def test_reject_telegram_endpoint_or_missing_host(self) -> None:
+        self.login()
+        for url in (
+            "https://example.org/bot123:token/sendMessage",
+            "https://example.org/tg/bot123%3Atoken",
+            "https://example.org/sendMessage",
+            "///",
+        ):
+            with self.subTest(url=url):
+                response = self.client.post(
+                    "/channels/new/",
+                    dict(
+                        name="Alerts",
+                        kind="telegram",
+                        bot_token="123:token",
+                        chat_id="42",
+                        api_url=url,
+                        template="{name}",
+                    ),
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("api_url", response.context["form"].errors)
+        self.assertFalse(Channel.objects.exists())
+
     def test_invalid_telegram_settings(self) -> None:
         self.login()
         for url in (
