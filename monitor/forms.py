@@ -2,6 +2,7 @@ import json
 import re
 from itertools import zip_longest
 from typing import cast
+from urllib.parse import urlsplit
 
 from django import forms
 from django.conf import settings
@@ -9,7 +10,7 @@ from django.core.validators import URLValidator
 from django.http import QueryDict
 from django.utils.crypto import constant_time_compare
 
-from services.notifications import FIELDS, render
+from services.notifications import FIELDS, Telegram, render
 from services.xray import XrayValidator
 
 from .models import Channel, Proxy, Subscription
@@ -104,13 +105,24 @@ class ChannelForm(forms.ModelForm):
             "kind",
             "bot_token",
             "chat_id",
+            "topic_id",
+            "api_url",
             "webhook_url",
             "proxy",
             "template",
             "enabled",
         ]
-        help_texts = {"template": " · ".join("{" + f + "}" for f in FIELDS)}
-        widgets = {"template": forms.Textarea(attrs={"rows": 4})}
+        help_texts = {
+            "chat_id": "Для супергруппы укажите полный ID, например -1001234567890.",
+            "topic_id": "Номер темы. Для отправки без темы оставьте пустым.",
+            "api_url": "Базовый URL без токена и метода. Указывайте только доверенный сервер: он получит токен бота.",
+            "template": " · ".join("{" + f + "}" for f in FIELDS),
+        }
+        widgets = {
+            "template": forms.Textarea(attrs={"rows": 4}),
+            "api_url": forms.URLInput(attrs={"placeholder": Telegram.DEFAULT_API_URL}),
+            "topic_id": forms.NumberInput(attrs={"min": 1}),
+        }
 
     def __init__(
         self, data: QueryDict | None = None, *, instance: Channel | None = None
@@ -132,10 +144,35 @@ class ChannelForm(forms.ModelForm):
             if self.is_bound
             else self.initial.get("kind", "telegram")
         )
-        for field in ("bot_token", "chat_id", "webhook_url"):
+        for field in ("bot_token", "chat_id", "topic_id", "api_url", "webhook_url"):
             self.fields[field].disabled = (field == "webhook_url") != (
                 kind == "webhook"
             )
+
+    def clean_api_url(self) -> str:
+        url = self.cleaned_data["api_url"].rstrip("/")
+        if not url:
+            return ""
+        try:
+            parts = urlsplit(url)
+            host = parts.hostname
+            if (
+                not host
+                or parts.username is not None
+                or any(c in url for c in "?#\\")
+                or parts.port == 0
+            ):
+                raise ValueError
+            # URLValidator expects a domain; allow single-label Docker service names.
+            if re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", host):
+                http_url(parts._replace(netloc=f"{host}.internal").geturl())
+            else:
+                http_url(url)
+        except ValueError:
+            raise forms.ValidationError(
+                "Укажите базовый HTTP(S) URL без авторизации, параметров и фрагмента"
+            )
+        return url
 
     def clean_template(self) -> str:
         template = self.cleaned_data["template"]
@@ -152,10 +189,18 @@ class ChannelForm(forms.ModelForm):
                 self.instance.target = token
             elif not self.instance.pk or self.instance.kind != "telegram":
                 self.add_error("bot_token", "Укажите токен бота")
+            elif "api_url" in data and (
+                data["api_url"] or Telegram.DEFAULT_API_URL
+            ) != (self.instance.api_url or Telegram.DEFAULT_API_URL):
+                self.add_error(
+                    "bot_token", "При смене адреса API введите токен повторно"
+                )
             if not data.get("chat_id"):
                 self.add_error("chat_id", "Укажите Chat ID")
         elif data.get("kind") == "webhook":
             data["chat_id"] = ""
+            data["topic_id"] = None
+            data["api_url"] = ""
             if data.get("webhook_url"):
                 self.instance.target = data["webhook_url"]
             elif "webhook_url" not in self.errors:

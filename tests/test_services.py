@@ -3,7 +3,9 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
+from services.notifications import Telegram
 from services.subscription import Config, load
 from services.xray import ValidationError, XrayValidator
 
@@ -22,10 +24,32 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Services(unittest.TestCase):
+    def test_telegram_topic(self) -> None:
+        with patch.object(Telegram, "_post") as post:
+            Telegram(
+                "123:token",
+                "-1001234567890",
+                topic_id=123,
+                api_url="https://example.org/tg/",
+            ).send(None, "UP", "ok", "A", "{message}", {})
+        post.assert_called_once_with(
+            None,
+            "https://example.org/tg/bot123:token/sendMessage",
+            {"chat_id": "-1001234567890", "message_thread_id": 123, "text": "ok"},
+        )
+
+    def test_telegram_defaults(self) -> None:
+        with patch.object(Telegram, "_post") as post:
+            Telegram("123:token", "42").send(None, "UP", "ok", "A", "{message}", {})
+        post.assert_called_once_with(
+            None,
+            "https://api.telegram.org/bot123:token/sendMessage",
+            {"chat_id": "42", "text": "ok"},
+        )
+
     def test_no_system_core(self) -> None:
         from pathlib import Path
         from tempfile import TemporaryDirectory
-        from unittest.mock import patch
 
         with TemporaryDirectory() as empty, patch("services.xray.BIN_DIR", Path(empty)):
             self.assertEqual(XrayValidator().get_versions(), [])

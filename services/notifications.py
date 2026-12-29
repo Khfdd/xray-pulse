@@ -64,6 +64,20 @@ class BaseNotifier(ABC):
 
 
 class Telegram(BaseNotifier):
+    DEFAULT_API_URL = "https://api.telegram.org"
+
+    def __init__(
+        self,
+        target: str,
+        chat_id: str = "",
+        *,
+        topic_id: int | None = None,
+        api_url: str = "",
+    ) -> None:
+        super().__init__(target, chat_id)
+        self.topic_id = topic_id
+        self.api_url = api_url.rstrip("/") or self.DEFAULT_API_URL
+
     def send(
         self,
         proxy: str | None,
@@ -74,10 +88,13 @@ class Telegram(BaseNotifier):
         context: Mapping[str, object],
     ) -> None:
         text = render(template, dict(context, status=type, message=msg, name=name))
+        payload: dict[str, object] = {"chat_id": self.chat_id, "text": text[:4096]}
+        if self.topic_id is not None:
+            payload["message_thread_id"] = self.topic_id
         self._post(
             proxy,
-            f"https://api.telegram.org/bot{self.target}/sendMessage",
-            {"chat_id": self.chat_id, "text": text[:4096]},
+            f"{self.api_url}/bot{self.target}/sendMessage",
+            payload,
         )
 
 

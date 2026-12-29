@@ -55,8 +55,17 @@ def event(
 
 
 def send(channel: Channel, context: EventContext) -> None:
-    cls = Telegram if channel.kind == "telegram" else Webhook
-    cls(channel.target, channel.chat_id).send(
+    notifier = (
+        Telegram(
+            channel.target,
+            channel.chat_id,
+            topic_id=channel.topic_id,
+            api_url=channel.api_url,
+        )
+        if channel.kind == "telegram"
+        else Webhook(channel.target)
+    )
+    notifier.send(
         channel.proxy.url if channel.proxy else None,
         context["status"],
         context["message"],

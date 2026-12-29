@@ -51,6 +51,60 @@ class PanelTests(TestCase):
         self.assertIsNone(s.proxy)
         self.assertEqual(json.loads(s.headers), {})
 
+    def test_telegram_settings(self) -> None:
+        from unittest.mock import patch
+
+        self.login()
+        data = dict(
+            name="Alerts",
+            kind="telegram",
+            bot_token="123:token",
+            chat_id="-1001234567890",
+            topic_id="123",
+            api_url="http://telegram-api:8081/tg/",
+            template="{name}",
+        )
+        self.assertEqual(self.client.post("/channels/new/", data).status_code, 302)
+        channel = Channel.objects.get()
+        with patch("services.notifications.Telegram._post") as post:
+            self.client.post(f"/channels/{channel.pk}/test/")
+        post.assert_called_once_with(
+            None,
+            "http://telegram-api:8081/tg/bot123:token/sendMessage",
+            {"chat_id": "-1001234567890", "message_thread_id": 123, "text": "Тест"},
+        )
+        edit = f"/channels/{channel.pk}/edit/"
+        data["bot_token"] = ""
+        self.assertEqual(self.client.post(edit, data).status_code, 302)
+        response = self.client.post(edit, dict(data, api_url="https://other.example"))
+        self.assertContains(response, "повторно")
+        channel.refresh_from_db()
+        self.assertEqual(channel.api_url, "http://telegram-api:8081/tg")
+
+    def test_invalid_telegram_settings(self) -> None:
+        self.login()
+        for url in (
+            "https://example.org/?q=1",
+            "https://user@example.org",
+            "ftp://example.org",
+            "https://example.org/#abc",
+        ):
+            response = self.client.post(
+                "/channels/new/",
+                dict(
+                    name="Alerts",
+                    kind="telegram",
+                    bot_token="123:token",
+                    chat_id="42",
+                    topic_id="0",
+                    api_url=url,
+                    template="{name}",
+                ),
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("topic_id", response.context["form"].errors)
+            self.assertIn("api_url", response.context["form"].errors)
+
     def test_channel_switch(self) -> None:
         self.login()
         data = dict(
@@ -58,6 +112,8 @@ class PanelTests(TestCase):
             kind="telegram",
             bot_token="123:token",
             chat_id="42",
+            topic_id="123",
+            api_url="https://example.org",
             template="{name}",
         )
         self.assertEqual(self.client.post("/channels/new/", data).status_code, 302)
@@ -71,6 +127,7 @@ class PanelTests(TestCase):
             302,
         )
         channel.refresh_from_db()
+        self.assertEqual((channel.topic_id, channel.api_url), (None, ""))
         self.assertEqual(
             (channel.target, channel.chat_id), ("https://example.com/hook", "")
         )

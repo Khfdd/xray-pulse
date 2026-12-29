@@ -55,7 +55,7 @@ if (kind) {
   }
   function toggle() {
     const webhook = kind.value === "webhook";
-    for (const id of ["bot_token", "chat_id", "webhook_url"]) {
+    for (const id of ["bot_token", "chat_id", "topic_id", "api_url", "webhook_url"]) {
       const field = document.querySelector("#id_" + id);
       field.disabled = (id === "webhook_url") !== webhook;
       field.closest(".field").hidden = field.disabled;

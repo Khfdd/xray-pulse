@@ -51,6 +51,10 @@ class Channel(Named):
     )
     target = Secret("Токен Telegram или URL webhook")
     chat_id = models.CharField("Chat ID для Telegram", max_length=100, blank=True)
+    topic_id = models.PositiveIntegerField(
+        "Topic ID", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    api_url = models.CharField("Telegram API URL", max_length=2048, blank=True)
     template = models.TextField(
         "Шаблон",
         default="{status} · {subscription} / {name}\n{success}/{total} · {latency} мс\n{message}",
